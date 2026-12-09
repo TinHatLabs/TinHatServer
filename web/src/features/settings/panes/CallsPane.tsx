@@ -31,6 +31,7 @@ import { pttKeys } from "@/actions/shortcutsStore";
 import { ComboRow, Hint, Row, Section, SwitchRow } from "../rows";
 import { PAD_PREF } from "@/features/calls/pad/prefs";
 import { CallHostsRows } from "./CallHostsRows";
+import { SHARE_ENC_DESCRIPTION, SHARE_ENC_SETTINGS } from "@/features/callui/shareEncoder";
 
 export const SHARE_RES = [
   { label: "Auto", w: 0, h: 0, base: 12000 },
@@ -47,10 +48,8 @@ export const SHARE_BW = [
   { label: "Unleashed — LAN-grade", f: 2.5 },
 ];
 const FPS = [5, 15, 30, 60];
-const ENCODERS = [
-  { label: "GPU (H.264) — best", code: 0, tag: "nvenc" },
-  { label: "VP9 (CPU) — sharpest text", code: 1, tag: "vp9" },
-];
+// 12.2.3 (honest encoder text): the browser picks its own encoder (hardware or software); the rows name the codec
+const ENCODERS = SHARE_ENC_SETTINGS;
 const CAMQ = [
   { label: "720p 30 fps (default)", w: 1280, h: 720, fps: 30, kbps: 2500 },
   { label: "1080p 30 fps", w: 1920, h: 1080, fps: 30, kbps: 3000 },
@@ -224,7 +223,7 @@ export function CallsPane() {
         <ComboRow
           id="calls.share-encoder"
           label="Encoder"
-          description="GPU uses your browser's hardware encoder when there is one. VP9 keeps text and documents sharpest."
+          description={SHARE_ENC_DESCRIPTION}
           model={ENCODERS}
           textRole="label"
           currentIndex={sq.enc === "vp9" ? 1 : 0}

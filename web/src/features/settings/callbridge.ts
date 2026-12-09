@@ -230,9 +230,15 @@ export function applyShareQuality(w: number, h: number, fps: number, kbps: numbe
   const enc = (getPref("share-quality", "") || "1920 1080 30 12000 nvenc").split(/\s+/)[4] ?? "nvenc";
   setPref("share-quality", `${w} ${h} ${fps} ${kbps} ${enc}`);
 }
+/** Settings' encoder row (code 0 = Automatic, 1 = VP9). The calls engine takes the TAG (contract.ts: nvenc | vp9 |
+ * h264): 12.2.3 fix, it was handed "0"/"1", which it read as "nvenc", so picking VP9 in Settings did nothing while
+ * the calls feature was loaded. */
+export function shareEncoderTag(code: number): "nvenc" | "vp9" {
+  return code === 1 ? "vp9" : "nvenc";
+}
 export function applyShareEncoder(code: number) {
-  if (act("applyShareEncoder", String(code))) return;
-  patchQuality("share-quality", "1920 1080 30 12000 nvenc", 4, code === 1 ? "vp9" : "nvenc");
+  if (act("applyShareEncoder", shareEncoderTag(code))) return;
+  patchQuality("share-quality", "1920 1080 30 12000 nvenc", 4, shareEncoderTag(code));
 }
 export function applyCamQuality(w: number, h: number, fps: number, kbps: number) {
   if (act("applyCamQuality", w, h, fps, kbps)) return;

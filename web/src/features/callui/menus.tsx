@@ -14,6 +14,7 @@ import type { CallCategory } from "@/features/calls/contract";
 import type { LayoutMode } from "./layout";
 import s from "./menus.module.css";
 import { SHARE_BW, SHARE_FPS, SHARE_RES } from "./shareQuick";
+import { SHARE_ENC, shareEncRow } from "./shareEncoder";
 import { TILE_WORDS, tileViewItems } from "./tileGestures";
 import * as linkLab from "@/lab/linkLab";
 
@@ -386,12 +387,8 @@ export function VolMenuHost() {
 // shareQuick.ts (the share picker's "Custom…" panel offers the same ones; shared vectors with the desktop).
 export { SHARE_RES, SHARE_BW };
 const FPS = SHARE_FPS;
-// Encoder tags as stored in the 5th field of shareQuality (native call_ctl: nvenc | vp9 | h264).
-const ENC: [string, string][] = [
-  ["GPU · best (AV1 on RTX 40+, else H.264)", "nvenc"],
-  ["Sharpest · VP9 (CPU) — best for text/docs", "vp9"],
-  ["GPU · force H.264 (compat)", "h264"],
-];
+// Encoder tags as stored in the 5th field of shareQuality (native call_ctl: nvenc | vp9 | h264); the rows and their
+// words: shareEncoder.ts (12.2.3, honest encoder text).
 
 export function shareCurRes(q: { w: number; h: number }) {
   return SHARE_RES.find((r) => r.w === q.w && r.h === q.h) ?? SHARE_RES[2];
@@ -508,8 +505,8 @@ export function DevicesMenu({ anchor, onClose, roomId }: { anchor: HTMLElement |
           })}
           <MenuSeparator />
           <MenuSectionLabel text="Encoder (advanced)" />
-          {ENC.map(([l, k]) => (
-            <CheckMenuItem key={k} text={l} checked={shareQ.enc === k || (k === "nvenc" && !["vp9", "h264"].includes(shareQ.enc))} onTriggered={() => act("applyShareEncoder")(k)} />
+          {SHARE_ENC.map(([l, k]) => (
+            <CheckMenuItem key={k} text={l} checked={shareEncRow(shareQ.enc) === k} onTriggered={() => act("applyShareEncoder")(k)} />
           ))}
         </SubMenu>
         <MenuItem icon="settings-configure-symbolic" text="All call & quality settings…" onTriggered={() => openSettings("calls")} />

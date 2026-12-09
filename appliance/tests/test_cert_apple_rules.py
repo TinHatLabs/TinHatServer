@@ -259,6 +259,8 @@ INVENTORY = {
     "relay/tinhat_relay/pyenv.py": (1, "not a phone's: the same smoke certificate (a copy of pyenv.py)"),
     "lab/room-v11-oldpeer.sh": (1, "not a phone's: the room-version-11 gate's v10-only federation partner (lab VM only): "
                                    "a 30-day self-signed server certificate for Synapse-to-Synapse with no outbound checks"),
+    "lab/certrace/plant.sh": (2, "not a phone's: re-signs the lab box's own intermediate and leaf with dates weeks in "
+                                 "the past (lab VM only), so a boot sees a box that was switched off; never valid"),
     "relay/tinhat-relay": (1, "not a phone's: the relay's control API certificate, pinned by fingerprint by the "
                               "names service only (a CA:TRUE self-signed pin, 10 years by design)"),
 }

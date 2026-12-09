@@ -575,6 +575,16 @@ def admin_gate(st: dict | None = None, own_nets=None, proxy: bool = False) -> st
     return out
 
 
+# STORAGE_CLEAN_NOTE (0.3.22): every Caddyfile that manages a certificate turns Caddy's storage
+# clean-up off. Caddy 2.10.2 runs the clean-up as soon as it starts when the last one is more than a day old, and it
+# deletes a stored certificate that expired more than 14 days ago, in parallel with the renewal of that same
+# certificate. On a box that was switched off long enough (home-network mode: the 12-hour certificate, so a bit over
+# two weeks; Let's Encrypt: 44-104 days) the clean-up usually deletes the files while the renewal is about to read
+# them; the renewal then fails ("...key: no such file or directory") and keeps failing until Caddy restarts, and the
+# box serves its expired certificate: every app, the dashboard and calls refuse the server. Without the clean-up the
+# renewal finds its files and the box comes up with a fresh certificate. Nothing else needs the clean-up here: a box
+# has a handful of names and each renewal replaces its own files. Proven on the lab VM: see lab/certrace/.
+
 # One origin serves the web app, the homeserver, calls and the dashboard (the Tin Hat Web self-host build
 # requires that: its homeserver is its own origin). Port 80 stays plain HTTP on purpose in home-network mode:
 # it is where a new device downloads the server's certificate before it can trust https.
@@ -584,6 +594,8 @@ CADDY_LAN = """\
 	admin unix//config/caddy-admin.sock
 	auto_https disable_redirects
 	skip_install_trust
+	# never delete stored certificates at start-up (STORAGE_CLEAN_NOTE in templates.py)
+	storage_clean_interval off
 	pki {{
 		ca local {{
 			name "Tin Hat server {server_name}"
@@ -684,6 +696,8 @@ CADDY_ANYWHERE = """\
 {{
 	admin unix//config/caddy-admin.sock
 	acme_ca {acme_directory}
+	# never delete stored certificates at start-up (STORAGE_CLEAN_NOTE in templates.py)
+	storage_clean_interval off
 {acme_ca_root}{relay_servers}	servers {{
 		protocols h1 h2
 	}}
@@ -807,6 +821,8 @@ CADDY_PROXY = """\
 	admin unix//config/caddy-admin.sock
 	auto_https disable_redirects
 	skip_install_trust
+	# never delete stored certificates at start-up (STORAGE_CLEAN_NOTE in templates.py)
+	storage_clean_interval off
 	servers {{
 		protocols h1 h2
 		# Your proxy: the address(es) you named in the dashboard (else any home-network address), or this same
