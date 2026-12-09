@@ -31,6 +31,8 @@ import { luminance, mixok } from "./maths";
 import { bestC, darkerC, guardAllC, guardC, lighterC, mixC, overC, setAlpha } from "./ops";
 import builtinGoose from "./builtin/goose.json" with { type: "json" };
 import builtinOled from "./builtin/oled.json" with { type: "json" };
+import builtinHcDark from "./builtin/high-contrast-dark.json" with { type: "json" };
+import builtinHcLight from "./builtin/high-contrast-light.json" with { type: "json" };
 import type { Palette } from "./roles";
 import { GUARDS, GUARD_SURFACES, PALETTE_SET, ROLE_IDS, ROLE_SET, accentSlot, cmpId, deriveRoleExprs, paletteSlot } from "./roles";
 
@@ -436,9 +438,13 @@ export interface AppResolved extends ResolvedTheme {
 }
 export type AppResolveResult = AppResolved | ResolveError;
 
-/** The shipped built-ins, by id (src/theme/builtin = contract/builtin, byte copies). */
+/** The shipped built-ins, by id (src/theme/builtin = contract/builtin, byte copies). The two high-contrast ones (12.3)
+ *  are what Settings → Appearance → High contrast paints (over the person's theme, which stays chosen); they are not
+ *  in the gallery's library. */
 export const BUILTINS: Readonly<Record<string, Theme>> = {
   goose: builtinGoose as unknown as Theme,
+  "high-contrast-dark": builtinHcDark as unknown as Theme,
+  "high-contrast-light": builtinHcLight as unknown as Theme,
   oled: builtinOled as unknown as Theme,
 };
 

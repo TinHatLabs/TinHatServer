@@ -140,7 +140,7 @@ export function CornerDockImpl({ handle, panel }: { handle: Box; panel: Box }) {
   }, []);
   const hostRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLButtonElement>(null);
-  useTip(handleRef, opened ? "" : "Spaces & rooms", { delay: 500, placement: "below" });
+  useTip(handleRef, opened ? "" : "Spaces & rooms", { placement: "below" });
   const setOpened = (o: boolean) => useDrawerStore.setState({ opened: o });
 
   // hover intent (ThDock.qml evalHover)

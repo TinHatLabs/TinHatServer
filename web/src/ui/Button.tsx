@@ -1,8 +1,11 @@
 // Button.tsx — the push buttons.
 //   Button          ThButton.qml    — the house push button (34 px, radius 8, panelHi fill)
 //   BasicButton     Controls.Button   — Qt Quick Controls Basic look (40 px, palette.button)
-//   ToolButton      ThToolButton.qml — Basic ToolButton chrome + an icon-pack glyph (+ label)
+//   ToolButton      ThToolButton.qml — the house tool button: rounded tool chrome + an icon-pack glyph (+ label / text)
 //   BasicToolButton Controls.ToolButton with icon.name/text (the style's own IconLabel, 24 px icon)
+// ui/ws07-controls (2026-12-06): the desktop has no stock push / tool buttons left outside Kirigami's own dialog and
+// inline-message buttons, so BasicButton / BasicToolButton remain only where the web draws those (Dialog, OverlaySheet,
+// Toast, InlineMessage; src/ui/houseControls.test.ts holds the list) and tools/house-controls-sweep.mjs swaps the rest.
 // All accept `tip` (Controls.ToolTip, 400 ms) and `force` (gallery: pin hover/pressed/focus).
 import { forwardRef, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "./Icon";
@@ -22,6 +25,8 @@ export interface ButtonProps extends Native {
   flat?: boolean;
   /** red fill (destructive) */
   danger?: boolean;
+  /** a checkable button that is on: drawn like `highlighted` (ThButton isOn) */
+  checked?: boolean;
   radius?: number;
   tip?: string;
   force?: ForceState;
@@ -31,13 +36,14 @@ export interface ButtonProps extends Native {
 
 /** ThButton */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { text, icon, highlighted, flat, danger, radius, tip, force, type = "button", className, style, disabled, children, ...rest },
+  { text, icon, highlighted, flat, danger, checked, radius, tip, force, type = "button", className, style, disabled, children, ...rest },
   ref,
 ) {
   const own = useRef<HTMLButtonElement>(null);
   useTip(own, tip);
   const hp = useHoverPress(disabled);
-  const kind = danger ? s.danger : highlighted ? s.highlighted : flat ? s.flat : s.plain;
+  const on = highlighted || checked;
+  const kind = danger ? s.danger : on ? s.highlighted : flat ? s.flat : s.plain;
   const st: CSSProperties = radius !== undefined ? { ...style, borderRadius: radius } : style ?? {};
   return (
     <button
@@ -47,6 +53,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       style={st}
       disabled={disabled}
       data-force={force}
+      aria-pressed={checked}
       {...hp.handlers}
       {...rest}
     >
@@ -54,7 +61,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         <Icon
           name={icon}
           size={16}
-          color={danger ? "var(--th-button-danger-fg)" : highlighted ? "var(--th-button-primary-fg)" : flat ? "var(--th-button-ghost-fg)" : "var(--th-button-secondary-fg)"}
+          color={danger ? "var(--th-button-danger-fg)" : on ? "var(--th-button-primary-fg)" : flat ? "var(--th-button-ghost-fg)" : "var(--th-button-secondary-fg)"}
           hovered={hp.hovered || force === "hover"}
           disabled={disabled}
         />
@@ -109,6 +116,10 @@ export interface ToolButtonProps extends Native {
   iconName?: string;
   /** optional bold label beside the glyph */
   label?: string;
+  /** a stock ToolButton's text: shown beside the glyph in the control's own weight unless display is "iconOnly" */
+  text?: string;
+  /** Controls.AbstractButton.display (for `text`) */
+  display?: "iconOnly" | "textOnly" | "textBesideIcon";
   tip?: string;
   /** holds the story's end pose (like checked) */
   active?: boolean;
@@ -123,12 +134,14 @@ export interface ToolButtonProps extends Native {
 
 /** ThToolButton — Basic ToolButton background (40×40, palette.button at 0.5) + ThIcon. */
 export const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(function ToolButton(
-  { iconName, label, tip, active, checked, iconColor, iconSize = 22, force, type = "button", className, disabled, children, ...rest },
+  { iconName, label, text, display = "textBesideIcon", tip, active, checked, iconColor, iconSize = 22, force, type = "button", className, disabled, children, ...rest },
   ref,
 ) {
   const own = useRef<HTMLButtonElement>(null);
   useTip(own, tip);
   const hp = useHoverPress(disabled);
+  const shownText = label ? undefined : display === "iconOnly" ? undefined : text;
+  const showIcon = !!iconName && !(display === "textOnly" && !label);
   return (
     <button
       ref={mergeRefs(ref, own)}
@@ -136,14 +149,14 @@ export const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(functio
       className={cx(s.tool, checked && s.toolOn, className)}
       disabled={disabled}
       data-force={force}
-      aria-label={tip || label}
+      aria-label={tip || label || text}
       aria-pressed={checked}
       {...hp.handlers}
       {...rest}
     >
-      {iconName && (
+      {showIcon && (
         <Icon
-          name={iconName}
+          name={iconName!}
           size={iconSize}
           color={iconColor ?? "var(--th-button-tool-fg)"}
           hovered={hp.hovered || force === "hover"}
@@ -154,6 +167,11 @@ export const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(functio
       {label && (
         <span className={s.toolLabel} style={{ color: iconColor ?? "var(--th-button-tool-fg)" }}>
           {label}
+        </span>
+      )}
+      {shownText && (
+        <span className={s.label} style={{ color: iconColor ?? "var(--th-button-tool-fg)" }}>
+          {shownText}
         </span>
       )}
       {children}

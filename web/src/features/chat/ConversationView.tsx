@@ -23,7 +23,7 @@ import { BusyIndicator, Button, ConfirmDialog, DUR, EmptyState, Icon, Menu, Menu
 import { ChatBubble, canThread, type BubbleHandlers, type ReceiptUser } from "./ChatBubble";
 import { Composer, type ComposerHandle } from "./Composer";
 import { EmojiPicker } from "./EmojiPicker";
-import { LightboxView } from "./Lightbox";
+import { LightboxView, type LightboxItem } from "./Lightbox";
 import * as settingsFeature from "@/features/settings";
 import { useConvToast } from "./convToast";
 import { buildRows, displayName, isDiceRow, isInteractive, type Row } from "./lib/model";
@@ -33,6 +33,7 @@ import { HAS_CHAT_SAMPLES, sampleEvents } from "./lib/samples";
 import { dayLabel, sameDay } from "./lib/format";
 import { dividerAfterHide, newLineHint, newLineStart, newPillShown } from "./lib/catchup";
 import { useRoomTimeline } from "./useRoomTimeline";
+import { NOTCH_PX, wheelRoute, type WheelState } from "./wheelRoute";
 import { HEAD, TAIL, WIN_INIT, WIN_MAX, WIN_STEP, windowAround, windowNewer, windowOlder, windowRange, type RowWindow } from "./lib/rowwindow";
 import { registerView, useChatStore } from "./store";
 import { canPin, canRedactOthers, copyText, deleteLocal, redactMessage, retryLocal, markReadPosition, markThreadReadPosition, saveMedia, setPinned, toggleReaction } from "./actions";
@@ -49,6 +50,8 @@ import { goBack } from "@/app/router";
 import { AmbienceLayer } from "./ambience/layer";
 import { useBackgroundImage, useRoomBackground } from "./ambience/room";
 import { useGameArt } from "./gamebg";
+import { TimelineSkeleton } from "./TimelineSkeleton";
+import { glideAt, shiftGlide, type Glide } from "./lib/glide";
 
 export interface ConversationViewProps {
   roomId: string;
@@ -112,7 +115,7 @@ function Conversation({ roomId, primary = true, floating = false, eventId, mobil
   const memIdx = useChatIndex(roomId);
   const clock = String(usePref("clock", "system"));
   const notify = useConvToast();
-  const [localLb, setLocalLb] = useState<{ src: string; name?: string } | null>(null);
+  const [localLb, setLocalLb] = useState<LightboxItem | null>(null);
   const myName = room?.getMember(me)?.rawDisplayName ?? "";
 
   // rows keep their object identity while nothing visible changed, so memo'd bubbles skip re-rendering
@@ -168,7 +171,8 @@ function Conversation({ roomId, primary = true, floating = false, eventId, mobil
   const anchor = useRef<{ id: string; offset: number } | null>(null);
   const expectTop = useRef<number | null>(null);
   const settleUntil = useRef(0);
-  const anim = useRef<{ raf: number; target: number } | null>(null);
+  // UI audit ws02: `shift` = how far an anchor correction moved the content mid-glide (the glide runs on, shifted)
+  const anim = useRef<Glide | null>(null);
 
   // ---- the row window (web-perf-2): the scroll memory's row when the room reopens scrolled up, else the newest rows
   const [win, setWin] = useState<RowWindow>(() => {
@@ -451,19 +455,28 @@ function Conversation({ roomId, primary = true, floating = false, eventId, mobil
     stopAnim();
     const from = el.scrollTop;
     const t0 = performance.now();
+    // one record for the whole glide: the anchor correction (rows changed, below) adds to `shift` and `target`, so a
+    // page that lands mid-glide no longer has its correction undone by the next frame (the desktop's _glideShift)
+    const g: Glide = { raf: 0, target, shift: 0 };
     const step = (t: number) => {
       // read the switch every frame: a glide in flight jumps to its end the moment the window loses the focus
       const k = !animate() ? 1 : Math.min(1, (t - t0) / ms);
-      const e = 1 - Math.pow(1 - k, 3);
-      setTop(from + (target - from) * e);
+      setTop(glideAt(from, target, g.shift, k));
       if (anchor.current) anchor.current = topRowProbe(); // keep a pending older-page anchor current
-      if (k < 1) anim.current = { raf: requestAnimationFrame(step), target };
-      else {
+      // ws01 (timeline paging): ask for the next older page DURING the glide, the moment it comes within
+      // maybeLoadOlder's distance of the top. The scroll handler skips afterUserScroll while a glide runs, and each
+      // wheel notch extends the glide, so a reader wheeling up used to reach the top and wait there for the page.
+      else if (k < 1) maybeLoadOlder();
+      if (k < 1) {
+        g.raf = requestAnimationFrame(step);
+        anim.current = g;
+      } else {
         anim.current = null;
         afterUserScroll();
       }
     };
-    anim.current = { raf: requestAnimationFrame(step), target };
+    g.raf = requestAnimationFrame(step);
+    anim.current = g;
   };
 
   // The row under the list's top edge (or the first one below it, in a gap between rows) + its offset —
@@ -568,6 +581,7 @@ function Conversation({ roomId, primary = true, floating = false, eventId, mobil
   // reloaded the tab) kept the ≤10 events the sync cache holds and never loaded more — a blank room when
   // those were not message rows, and on touch nothing to scroll that could have asked for more.
   const lastFail = useRef(Number.NEGATIVE_INFINITY);
+  const [olderFailed, setOlderFailed] = useState(false); // the last older page failed: no placeholder rows (ws02)
   /** `auto` = the first-page fill (retried quietly every 5 s); a scroll-driven load toasts its failure. */
   const loadOlder = useCallback(async (auto = false) => {
     if (!tl.canBack || tl.loadingBack) return;
@@ -585,7 +599,11 @@ function Conversation({ roomId, primary = true, floating = false, eventId, mobil
         setWin(next);
       }
     }
-    const r = await tl.paginate(50);
+    // ws01 (timeline paging): 100 events a page, chosen by measurement (10k-message lab room, 60 s of wheel at 8 notches/s):
+    // 50 → 116 pages, 83 frames over 50 ms (nearly all at a page landing); 100 → 42 frames over 50 ms and more history per
+    // minute; 150 → 36, but 0.76 s a page (100: 0.56 s) against the 1.5-screen runway maybeLoadOlder leaves
+    const r = await tl.paginate(100);
+    setOlderFailed(r === "error");
     if (r === "error") {
       lastFail.current = performance.now();
       anchor.current = null;
@@ -917,7 +935,11 @@ function Conversation({ roomId, primary = true, floating = false, eventId, mobil
       const row = el.querySelector(`[data-row-id="${CSS.escape(a.id)}"]`) as HTMLElement | null;
       if (row) {
         const d = row.getBoundingClientRect().top - el.getBoundingClientRect().top - a.offset;
-        if (Math.abs(d) > 0.5) setTop(el.scrollTop + d);
+        if (Math.abs(d) > 0.5) {
+          setTop(el.scrollTop + d);
+          // a glide in flight runs on from the corrected place (UI audit ws02; it used to snap back by d next frame)
+          shiftGlide(anim.current, d);
+        }
       }
       if (!tl.loadingBack) anchor.current = null;
       if (!stick.current) return;
@@ -1036,6 +1058,7 @@ function Conversation({ roomId, primary = true, floating = false, eventId, mobil
   }, [reader, attending, markRead, tl.version]);
 
   // ---- user scroll input
+  const wheelState = useRef<WheelState>({ preciseUntil: 0 });
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -1055,20 +1078,21 @@ function Conversation({ roomId, primary = true, floating = false, eventId, mobil
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey) return;
       settleUntil.current = 0;
-      const line = e.deltaMode === 1;
-      const notch = line || Math.abs(e.deltaY) >= 100;
+      // ui-audit ws03: notches glide, small (touchpad) deltas move 1:1 at once; the rules: wheelRoute.ts
+      const move = wheelRoute(e.deltaY, e.deltaMode, performance.now(), wheelState.current);
       e.preventDefault();
+      if (!move) return;
       if (e.deltaY < 0) {
         stick.current = false;
         setAtBottom(false);
       }
-      if (notch) {
-        const notches = line ? e.deltaY / 3 : e.deltaY / 100;
+      if (move.kind === "glide") {
         const base = anim.current ? anim.current.target : el.scrollTop;
-        animateTo(base + notches * 108);
+        animateTo(base + move.notches * NOTCH_PX);
       } else {
+        const base = anim.current ? anim.current.target : el.scrollTop; // a glide in flight: continue from its goal
         stopAnim();
-        setTop(el.scrollTop + e.deltaY);
+        setTop(base + move.px);
         afterUserScroll();
       }
       bumpBar();
@@ -1232,8 +1256,8 @@ function Conversation({ roomId, primary = true, floating = false, eventId, mobil
       onDeleteLocal: (row) => deleteLocal(row),
       // threads: open (or start) a message's thread in the Threads panel; none inside a thread's own panel
       onThread: threadRoot ? undefined : (row, opener) => row.eventId && openThreadPanel(roomId, row.eventId, opener),
-      onImage: (src, w, h, caption) =>
-        floating ? setLocalLb({ src, name: caption || undefined }) : bus.emit("openLightbox", { roomId, items: [{ src, name: caption, mimetype: `${w}x${h}` }], index: 0 }),
+      onImage: (src, w, h, caption, full) =>
+        floating ? setLocalLb({ src, name: caption || undefined, w, h, full }) : bus.emit("openLightbox", { roomId, items: [{ src, name: caption, mimetype: `${w}x${h}`, w, h, full }], index: 0 }),
       viewTop: () => scroller.current?.getBoundingClientRect().top ?? 0,
     }),
     [roomId, jumpTo, threadRoot],
@@ -1302,6 +1326,8 @@ function Conversation({ roomId, primary = true, floating = false, eventId, mobil
             onKeyDown={onLogKey}
           >
             {!tl.canBack && tl.known && rows.length > 0 && winStart === 0 && !threadRoot && <div className={s.startHeader}>This is the start of the conversation</div>}
+            {/* UI audit ws02: placeholder rows where the next older page (or the older rows kept in memory) will land */}
+            {(tl.canBack || winStart > 0) && rows.length > 0 && !olderFailed && <TimelineSkeleton loading={tl.loadingBack} />}
             {shown.map((row, k) => {
               const i = winStart + k;
               const prev = i > 0 ? rows[i - 1] : null;
@@ -1525,7 +1551,7 @@ function rowSig(r: Row): string {
 /** P2 a: "Jump to NEW" (top of the timeline) — back to where you left off in a busy room. */
 function NewPill({ onClick }: { onClick: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
-  useTip(ref, "Jump to where you left off", { delay: 500 });
+  useTip(ref, "Jump to where you left off");
   return (
     <button ref={ref} type="button" className={s.newPill} onClick={onClick} aria-label="Jump to NEW">
       <Icon name="go-up-symbolic" size={16} color="var(--th-timeline-jump-icon-unread)" />
@@ -1536,7 +1562,7 @@ function NewPill({ onClick }: { onClick: () => void }) {
 
 function JumpChip({ n, onClick }: { n: number; onClick: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
-  useTip(ref, n > 0 ? "Jump to the new messages" : "Jump to the latest message", { delay: 500 });
+  useTip(ref, n > 0 ? "Jump to the new messages" : "Jump to the latest message");
   return (
     <button ref={ref} type="button" className={cx(s.jump, n > 0 && s.jumpNew)} onClick={onClick} aria-label="Jump to the latest message">
       {n > 0 && <span className={s.jumpLabel}>{n === 1 ? "1 new message" : `${n} new messages`}</span>}

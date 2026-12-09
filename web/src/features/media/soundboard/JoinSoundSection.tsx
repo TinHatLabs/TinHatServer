@@ -2,7 +2,7 @@
 // feature hosts it (import { JoinSoundSection } from "@/features/media"); data + preview live here.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { peekClient } from "@/core/matrix";
-import { BasicButton, BasicToolButton, ComboBox, Icon, SearchField, SectionLabel, cx } from "@/ui";
+import { Button, ToolButton, ComboBox, Icon, SearchField, SectionLabel, cx } from "@/ui";
 import { addPersonalSound, fetchJoinSound, saveJoinSound, searchSounds, usePersonalSounds, type Sound } from "./data";
 import { useSoundPreview } from "./joinsound";
 import s from "./JoinSoundSection.module.css";
@@ -102,7 +102,7 @@ export function JoinSoundSection({ busy = false }: { busy?: boolean }) {
             void save(item.url);
           }}
         />
-        <BasicButton
+        <Button
           text={previewing ? "Stop" : "Preview"}
           icon={previewing ? "media-playback-stop" : "media-playback-start"}
           disabled={!joinUrl}
@@ -120,7 +120,7 @@ export function JoinSoundSection({ busy = false }: { busy?: boolean }) {
               <div key={r.sourceUrl} className={cx(s.resRow, playing && s.resPlaying)} onClick={() => preview.toggle(r.sourceUrl)}>
                 <Icon name={playing ? "media-playback-stop" : "media-playback-start"} size={16} color={playing ? "var(--th-settings-sound-row-icon-active)" : "var(--th-settings-sound-row-icon)"} />
                 <span className={s.resName}>{r.name || r.sourceUrl}</span>
-                <BasicToolButton
+                <ToolButton
                   iconName={chosen ? "checkmark-symbolic" : undefined}
                   text={chosen ? "Join sound" : "Use"}
                   disabled={chosen || !r.sourceUrl}

@@ -7,7 +7,7 @@
   padding: 0 10px;
   margin: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--th-radius);
   outline: none;
   background: var(--th-input-bg);
   color: var(--th-input-fg);
@@ -30,7 +30,7 @@
 .th:focus,
 .th[data-force="focus"] {
   background: var(--th-input-bg-focus);
-  box-shadow: inset 0 0 0 2px var(--th-input-border-focus);
+  box-shadow: inset 0 0 0 var(--th-focus-ring) var(--th-input-border-focus);
 }
 /* TH-DS-09: a disabled field's frame is drawn at half opacity (the text is not) */
 .th:disabled {
@@ -71,7 +71,7 @@
 }
 .basic:focus,
 .basic[data-force="focus"] {
-  box-shadow: inset 0 0 0 2px var(--th-input-basic-border-focus);
+  box-shadow: inset 0 0 0 var(--th-focus-ring) var(--th-input-basic-border-focus);
 }
 .basic::-webkit-search-cancel-button,
 .basic::-webkit-search-decoration {
@@ -136,3 +136,23 @@
 :root[data-ff="mobile"] .basic {
   height: 44px;
 }
+
+/* ---- forced colours (tools/forced-colors-sweep.mjs — do not edit by hand) ---- */
+@media (forced-colors: active) {
+  .th,
+  .basic {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+  .th:focus,
+  .th[data-force="focus"],
+  .basic:focus {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .th:disabled,
+  .basic:disabled {
+    outline-color: GrayText;
+  }
+}
+/* ---- end forced colours ---- */

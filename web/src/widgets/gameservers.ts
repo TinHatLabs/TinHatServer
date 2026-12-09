@@ -1,7 +1,7 @@
 // gameservers.ts — the Game servers widget's shared logic (contract docs/GAMESERVERS.md §3; vectors
 // testvectors/widgets/gameservers/*.json): reading the Tin Hat server's /api/gameservers/status answer, the state chip,
 // the one-line texts, the CPU / RAM bars, which confirmation a power action needs (the server's own rules, previewed),
-// the announcement text and the calendar link. Pure: no DOM, no React, no clock. The desktop's Rust port
+// the announcement text, the calendar link and (§9) where a scoped server shows. Pure: no DOM, no React, no clock. The desktop's Rust port
 // (crates/widgets/src/gameservers.rs) runs the same vectors; the server's planPower runs plan.json too.
 import { cmpStr } from "./history";
 import { asciiLower, asciiTrim } from "./people";
@@ -38,6 +38,16 @@ export interface GameServer {
   calendar: boolean;
   pending: Pending | null;
   next: { what: "backup" | "restart"; at: number } | null;
+  /** §9: may this account start / stop it (a scoped server's own rule; else the top-level canManage) */
+  canManage: boolean;
+  /** §9: null = a shared server (shown everywhere); else only in the context of these rooms */
+  scope: Scope | null;
+}
+export interface Scope {
+  /** the scope's rooms / spaces this account is joined to */
+  rooms: string[];
+  /** where the power notices go (null = none) */
+  announceRoom: string | null;
 }
 export interface SwitchJob {
   from: string;
@@ -50,6 +60,8 @@ export interface SwitchJob {
 }
 export interface GameStatus {
   at: number;
+  /** §9: a member of the governing space (false = only scoped servers are in the answer) */
+  member: boolean;
   space: string;
   announceRoom: string | null;
   canManage: boolean;
@@ -79,7 +91,22 @@ const strMax = (v: unknown, max: number): string | null => (typeof v === "string
 /** Own keys only (a key named like an Object.prototype member reads as absent unless the object really has it). */
 const own = (o: Record<string, unknown>, k: string): unknown => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
 
-function readServer(v: Record<string, unknown>, id: string): GameServer {
+const ROOM_ID = /^![\x21-\x7e]{1,254}$/; // "!" + printable ASCII (a room or space id)
+
+/** §9: absent / null = a shared server; anything else is scoped (a malformed scope reads as one with no rooms: it then
+ *  shows nowhere, never everywhere). */
+function readScope(v: unknown): Scope | null {
+  if (v === undefined || v === null) return null;
+  const o = isObj(v) ? v : {};
+  const roomsV = own(o, "rooms");
+  const rooms: string[] = [];
+  if (Array.isArray(roomsV))
+    for (const x of roomsV) if (typeof x === "string" && ROOM_ID.test(x) && !rooms.includes(x) && rooms.length < 8) rooms.push(x);
+  const ar = own(o, "announceRoom");
+  return { rooms, announceRoom: typeof ar === "string" && rooms.includes(ar) ? ar : null };
+}
+
+function readServer(v: Record<string, unknown>, id: string, topCanManage: boolean): GameServer {
   // trims are ASCII-only everywhere here (JS trim and Rust trim disagree on U+FEFF / U+0085)
   const nameRaw = own(v, "name");
   const nameT = typeof nameRaw === "string" ? asciiTrim(nameRaw) : "";
@@ -148,6 +175,8 @@ function readServer(v: Record<string, unknown>, id: string): GameServer {
     calendar: own(v, "calendar") !== false,
     pending,
     next,
+    canManage: typeof own(v, "canManage") === "boolean" ? (own(v, "canManage") as boolean) : topCanManage,
+    scope: readScope(own(v, "scope")),
   };
 }
 
@@ -158,13 +187,14 @@ export function readStatus(value: unknown): GameStatus | null {
   if (!Array.isArray(list)) return null;
   const servers: GameServer[] = [];
   const seen = new Set<string>();
+  const canManage = own(value, "canManage") === true;
   for (const item of list) {
     if (servers.length >= 32) break;
     if (!isObj(item)) continue;
     const id = own(item, "id");
     if (typeof id !== "string" || !ID_RE.test(id) || seen.has(id)) continue;
     seen.add(id);
-    servers.push(readServer(item, id));
+    servers.push(readServer(item, id, canManage));
   }
   const cap = own(value, "cap");
   const jobV = own(value, "job");
@@ -192,9 +222,10 @@ export function readStatus(value: unknown): GameStatus | null {
   const sp = own(value, "space");
   return {
     at: fin(at) ? at : 0,
+    member: own(value, "member") !== false,
     space: typeof sp === "string" ? sp : "",
     announceRoom: typeof ar === "string" ? ar : null,
-    canManage: own(value, "canManage") === true,
+    canManage,
     cap: typeof cap === "number" && Number.isInteger(cap) && cap >= 1 && cap <= 8 ? cap : 2,
     running: nonNeg(own(value, "running")),
     memoryBudgetMB: nonNeg(own(value, "memoryBudgetMB")),
@@ -303,19 +334,21 @@ const gbText = (mb: number): string => `${gbShort(mb)} GB`;
 function planWith(st: GameStatus, targetId: string, firstId: string | null): StartPlan {
   const t = st.servers.find((s) => s.id === targetId);
   if (!t) return { kind: "unknown" };
+  if (firstId !== null && !inPool(t)) return { kind: "refused", text: "Only a shared game can be switched" };
   if (t.pending) return { kind: "refused", text: `${t.name} is busy — try again in a moment` };
   if (t.unavailable) return { kind: "refused", text: `${t.name} can't start right now (${t.unavailable})` };
   if (t.state !== "offline")
     return { kind: "refused", text: t.state === "stopping" ? `${t.name} is still stopping — try again in a moment` : `${t.name} is already running` };
+  if (!inPool(t)) return { kind: "ok" }; // §9: outside the cap and the budget
   let first: GameServer | null = null;
   if (firstId !== null) {
-    first = st.servers.find((s) => s.id === firstId) ?? null;
+    first = st.servers.find((s) => s.id === firstId && inPool(s)) ?? null;
     if (!first) return { kind: "unknown" };
     if (first.id === t.id) return { kind: "refused", text: "stopFirst must be another server" };
     if (first.pending) return { kind: "refused", text: `${first.name} is busy — try again in a moment` };
     if (first.state === "offline") return { kind: "refused", text: `${first.name} isn't running` };
   }
-  const active = st.servers.filter((s) => s.id !== t.id && (!first || s.id !== first.id) && isUp(s));
+  const active = st.servers.filter((s) => inPool(s) && s.id !== t.id && (!first || s.id !== first.id) && isUp(s));
   if (active.length >= st.cap) return { kind: "cap", running: active.map((s) => s.id) };
   const budget = st.memoryBudgetMB;
   const lim = (s: GameServer) => (s.memory.limitMB > 0 ? s.memory.limitMB : budget);
@@ -380,6 +413,8 @@ export function noticeText(actor: string, action: PowerAction, name: string, fir
 export interface LinkEvent {
   game?: string | null;
   gameId?: string | null;
+  /** the event's room / space (§9: a scoped server links only to events in its scope) */
+  container?: string | null;
 }
 export interface CalItem extends LinkEvent {
   container: string;
@@ -400,6 +435,7 @@ export function linkServer(ev: LinkEvent, st: GameStatus): GameServer | null {
   const g = typeof ev.game === "string" ? asciiLower(asciiTrim(ev.game)) : "";
   const cands = st.servers.filter((s) => {
     if (!s.calendar) return false;
+    if (s.scope !== null && !(typeof ev.container === "string" && s.scope.rooms.includes(ev.container))) return false;
     if (app !== null && s.steamAppId === app) return true;
     if (!g) return false;
     const sg = asciiLower(s.game);
@@ -418,4 +454,40 @@ export function nextEventFor<T extends CalItem>(serverId: string, events: readon
   );
   list.sort((a, b) => a.start - b.start || a.end - b.end || cmpStr(a.container, b.container) || cmpStr(a.id, b.id));
   return list[0] ?? null;
+}
+
+// ---- 9. scopes: where a scoped server shows ------------------------------------------------------------------------
+
+/** In the shared pool (the cap, the memory budget, "Start a game…", Other games): a server without a scope. */
+export function inPool(s: GameServer): boolean {
+  return s.scope === null;
+}
+
+/** Where the widget is: the selected space (or "home" / another meta key), the open room ("" = none), the selected
+ *  space's child rooms and the open room's parent spaces. */
+export interface ScopeCtx {
+  space: string;
+  room: string;
+  spaceRooms: readonly string[];
+  roomSpaces: readonly string[];
+}
+
+/** Does scoped server `s` show here? Its rooms meet the selected space, the open room, the space's children or the
+ *  room's parents. A shared server: always. */
+export function inContext(s: GameServer, ctx: ScopeCtx): boolean {
+  if (s.scope === null) return true;
+  const here = new Set<string>([ctx.space, ctx.room, ...ctx.spaceRooms, ...ctx.roomSpaces].filter((x) => x !== ""));
+  return s.scope.rooms.some((r) => here.has(r));
+}
+
+/** The status as the widget shows it here: the scoped servers of this context first (answer order), then the shared
+ *  ones (answer order); other scoped servers are left out. */
+export function contextStatus(st: GameStatus, ctx: ScopeCtx): GameStatus {
+  const scoped = st.servers.filter((s) => s.scope !== null && inContext(s, ctx));
+  return { ...st, servers: [...scoped, ...st.servers.filter(inPool)] };
+}
+
+/** The header's "n of cap running": the shared pool only. */
+export function poolRunning(st: GameStatus): number {
+  return st.servers.filter((s) => inPool(s) && isUp(s)).length;
 }

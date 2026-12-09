@@ -49,7 +49,7 @@ export function EmbedCard({ e, maxW, onOpenImage, roomId = "" }: { e: Embed; max
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null);
   const imgH = nat ? Math.round((w * nat.h) / Math.max(1, nat.w)) : null;
   const cardRef = useRef<HTMLDivElement>(null);
-  useTip(cardRef, !on && e.mode !== "image" ? "Play" : "", { delay: 400 });
+  useTip(cardRef, !on && e.mode !== "image" ? "Play" : "");
   // M9 (security review 2026-10-26; ThEmbedCard.qml imageWaits): a GIF from a host other than Giphy waits for a click —
   // nothing is fetched until then (an embed without the field waits too)
   if (e.mode === "image" && e.autoload !== true && !on) {
@@ -154,7 +154,7 @@ export function EmbedCard({ e, maxW, onOpenImage, roomId = "" }: { e: Embed; max
 
 function EmbedBtn({ tip, onClick, children }: { tip: string; onClick: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLButtonElement>(null);
-  useTip(ref, tip, { delay: 400 });
+  useTip(ref, tip);
   return (
     <button
       ref={ref}

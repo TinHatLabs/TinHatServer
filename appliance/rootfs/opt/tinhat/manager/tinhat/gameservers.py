@@ -5,7 +5,7 @@ whose members see it. Writes the two files the Tin Hat API reads (api/gameserver
 
 The rules here mirror gameservers.mjs's parseConfig, so the dashboard never saves a file the API would refuse; the
 API's own test parses what this writes (api/tinhat-api/test/gameservers-dashboard.test.mjs). Settings the card doesn't
-show (cap, memoryBudgetMB, hostCores, test, a server's steamAppId/emoji/label/calendar…) are kept as they were, so a
+show (cap, memoryBudgetMB, hostCores, test, a server's steamAppId/emoji/label/calendar/scope…) are kept as they were, so a
 file someone wrote by hand keeps working when the card saves it.
 """
 import json
@@ -258,7 +258,7 @@ def check_api(c: dict) -> None:
     servers = c.get("servers")
     if not isinstance(servers, list) or not 1 <= len(servers) <= 32:
         bad("1 to 32 servers")
-    seen = set()
+    seen, scope_rooms = set(), set()
     for s in servers:
         if not isinstance(s, dict) or not isinstance(s.get("uuid"), str) or not UUID_RE.match(s["uuid"]) or s["uuid"] in seen:
             bad("a server's id")
@@ -283,6 +283,21 @@ def check_api(c: dict) -> None:
         em = s.get("emoji")
         if em is not None and (not isinstance(em, str) or u16(em) > 16 or not em or UNSAFE_TEXT.search(em)):
             bad(f"the emoji of {g} (in the file)")
+        sc = s.get("scope")
+        if sc is not None:  # docs/GAMESERVERS.md §9: only these rooms' members see it (written by hand for now)
+            rooms = sc.get("rooms") if isinstance(sc, dict) else None
+            if (not isinstance(rooms, list) or not 1 <= len(rooms) <= 8
+                    or not all(isinstance(r, str) and ROOM_RE.match(r) for r in rooms) or len(set(rooms)) != len(rooms)):
+                bad(f"the rooms that see {g} (in the file)")
+            ml = sc.get("manageLevel", 0)
+            if ml is not None and not (type(ml) is int and 0 <= ml <= 100):
+                bad(f"who may start {g} (in the file)")
+            ar = sc.get("announceRoom")
+            if ar is not None and ar not in rooms:
+                bad(f"the announcements room of {g} (in the file)")
+            scope_rooms.update(rooms)
+    if len(scope_rooms) > 16:
+        bad("at most 16 different scope rooms (in the file)")
     test = c.get("test")
     if test is not None:
         if not isinstance(test, list) or len(test) > 8:

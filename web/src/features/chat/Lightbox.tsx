@@ -8,10 +8,16 @@ import { useBus } from "@/core/bus";
 import { AnimatedImage, OverlayPortal, Icon, cx, durMs, useTip } from "@/ui";
 import s from "./Lightbox.module.css";
 
-interface Item {
+export interface LightboxItem {
   src: string;
   name?: string;
+  /** ui-audit ws09: the picture's natural size when known (so swapping a thumbnail for the full picture keeps the box) */
+  w?: number;
+  h?: number;
+  /** ui-audit ws09: `src` is the bubble's thumbnail; acquire the full picture while open (released on close) */
+  full?: () => { promise: Promise<string>; release: () => void };
 }
+type Item = LightboxItem;
 
 /** The global lightbox (bus openLightbox) — main window. */
 export function Lightbox() {
@@ -19,7 +25,7 @@ export function Lightbox() {
   useBus("openLightbox", (p) => {
     const it = p.items?.[p.index ?? 0];
     if (!it) return;
-    setItem({ src: it.src, name: it.name });
+    setItem({ src: it.src, name: it.name, w: it.w, h: it.h, full: it.full });
   });
   return item ? <LightboxView key={item.src} item={item} onClose={() => setItem((cur) => (cur === item ? null : cur))} /> : null;
 }
@@ -27,7 +33,30 @@ export function Lightbox() {
 /** One lightbox; `contained` = inside its positioned parent (a floating chat keeps its own, CHAT-120). */
 export function LightboxView({ item, onClose, contained = false }: { item: Item; onClose: () => void; contained?: boolean }) {
   const [shown, setShown] = useState(false);
-  const [nat, setNat] = useState<{ w: number; h: number } | null>(null);
+  const [ready, setNat] = useState<{ w: number; h: number } | null>(null);
+  const [src, setSrc] = useState(item.src);
+  // ui-audit ws09: while a thumbnail shows, the box comes from the event's size when known (the thumbnail's own size
+  // would shrink it until the full picture lands); the full picture's own decoded size wins once it is ready
+  const thumbShown = !!item.full && src === item.src;
+  const nat = ready ?? (thumbShown && item.w && item.h && item.w > 0 && item.h > 0 ? { w: item.w, h: item.h } : null);
+  useEffect(() => {
+    if (!item.full) return;
+    const h = item.full();
+    let alive = true;
+    h.promise.then(
+      (u) => {
+        if (alive && u) {
+          setNat(null);
+          setSrc(u);
+        }
+      },
+      () => undefined, // the thumbnail stays
+    );
+    return () => {
+      alive = false;
+      h.release();
+    };
+  }, [item]);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
@@ -35,7 +64,7 @@ export function LightboxView({ item, onClose, contained = false }: { item: Item;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const closeRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  useTip(closeRef, "Close (Esc)", { delay: 400 });
+  useTip(closeRef, "Close (Esc)");
   useEffect(() => {
     const r = requestAnimationFrame(() => setShown(true));
     return () => cancelAnimationFrame(r);
@@ -108,7 +137,7 @@ export function LightboxView({ item, onClose, contained = false }: { item: Item;
             plays one loop, and every click on it plays one more */}
         <AnimatedImage
           className={s.img}
-          src={item.src}
+          src={src}
           playOnMount="one"
           alt={item.name ?? ""}
           draggable={false}
@@ -120,7 +149,9 @@ export function LightboxView({ item, onClose, contained = false }: { item: Item;
             transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
             cursor: zoom > 1 ? "grab" : "default",
           }}
-          onReady={(w, h) => setNat({ w, h })}
+          onReady={(w, h) => {
+            if (!thumbShown) setNat({ w, h });
+          }}
           onClick={(e) => e.stopPropagation()}
           onDoubleClick={(e) => {
             e.stopPropagation();

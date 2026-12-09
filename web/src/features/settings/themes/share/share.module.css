@@ -77,7 +77,7 @@
   background: var(--c-bright);
 }
 .btn:disabled {
-  opacity: 0.55;
+  opacity: var(--th-disabled-opacity);
   cursor: default;
 }
 .btn:focus-visible {

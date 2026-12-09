@@ -208,7 +208,16 @@ export function MobileCallStage({ roomId }: { roomId: string }) {
       <SameRoomAsk />
       {(reconnecting || failed) && (
         <div className={`${s.banner} ${reconnecting ? s.warn : s.bad}`}>
-          <b>{reconnecting ? "Reconnecting to the call…" : removedBy ? `${removedBy} disconnected you from the call` : failReason ? "Couldn't join the call" : "Call ended — connection lost"}</b>
+          {/* (mic-less-join) the reason under the title, as the desktop layout's ConnBanner: a phone user denied the mic
+              saw only "Couldn't join the call" */}
+          <span className={s.connCol}>
+            <b>{reconnecting ? "Reconnecting to the call…" : removedBy ? `${removedBy} disconnected you from the call` : failReason ? "Couldn't join the call" : "Call ended — connection lost"}</b>
+            {!reconnecting && failReason && (
+              <span className={s.connReason} data-testid="conn-reason">
+                {failReason.charAt(0).toUpperCase() + failReason.slice(1)}
+              </span>
+            )}
+          </span>
           {!reconnecting && (
             <button type="button" className={s.bannerBtn} disabled={hangingUp} onClick={() => act("joinCall")(roomId)}>
               {hangingUp ? "Cleaning up…" : failReason ? "Try again" : "Rejoin"}

@@ -10,6 +10,10 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { OverlayPortal, placePopup, rectOf, type Rect } from "./overlay";
 import s from "./Tooltip.module.css";
 
+/** The one hover-tooltip delay (testvectors/ui-tokens tipDelayMs; the desktop's Tokens.tipDelay). Pass `delay`
+ *  only for a tooltip that is not a hover hint. */
+export const TIP_DELAY_MS = 400;
+
 interface TipState {
   text: string;
   anchor: Rect;
@@ -68,7 +72,7 @@ export function useTip(ref: RefObject<HTMLElement | null>, text: string | undefi
     const enter = (e: PointerEvent) => {
       if (e.pointerType === "touch" || touch()) return;
       window.clearTimeout(timer);
-      timer = window.setTimeout(show, optsRef.current.delay ?? 400);
+      timer = window.setTimeout(show, optsRef.current.delay ?? TIP_DELAY_MS);
     };
     const leave = () => {
       window.clearTimeout(timer);

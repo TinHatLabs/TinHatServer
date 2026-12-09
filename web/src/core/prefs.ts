@@ -37,6 +37,7 @@ const BLOB_PREFIX = "tinhat.blob.";
  *                    hides 3 s after the pointer stops; features/callui/chrome.ts)
  *   overlay-enabled overlay-mode overlay-corner overlay-hide-share
  *   reduce-motion  gif-autoplay ("1" default — GPU.md §2.6)
+ *   spell-check (anything but "0" = on — the composer's spell check, ws10b; desktop also has spell-lang + blob spell-words)
  *   call-unfocused-saver (off unless "1" — since 10.8.1 the master switch of every unfocused rule, GPU.md §1;
  *                         Settings → Appearance → Performance; core/lowgpu.ts unfocusedSaverOn)
  *   clock  last-room  bubble-w bubble-h  pip-x pip-y pip-w pip-h
@@ -76,6 +77,7 @@ export const NATIVE_PREF_KEYS = [
   "overlay-hide-share",
   "reduce-motion",
   "gif-autoplay",
+  "spell-check",
   "call-unfocused-saver",
   "clock",
   "last-room",

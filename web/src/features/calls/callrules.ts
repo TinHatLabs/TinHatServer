@@ -324,6 +324,10 @@ export async function postSfuGet(
  */
 export function joinFailWords(raw: string): string {
   const t = raw.toLowerCase();
+  // (mic-less-join) no microphone, no call: say why and the way out — first, so the capture's own "didn't start" never
+  // reads as a call-server problem
+  const mic = micFailWords(t);
+  if (mic) return mic;
   if (/timed out|timeout|deadline/.test(t)) return "the call server didn't answer. Check your connection and try again.";
   if (t.includes("already") && /call|participant|identity/.test(t)) return "you're already in this call on another device.";
   if (t.includes("lk-jwt-service http ")) {
@@ -335,6 +339,21 @@ export function joinFailWords(raw: string): string {
   if (t.includes("not signed in")) return "you're not signed in.";
   if (t.includes("lk-jwt-service")) return "the call server had a problem. Try again in a moment.";
   return raw;
+}
+
+/** The three microphone failures that stop a join (desktop call_ctl.rs MIC_* — the same words). */
+export const MIC_DENIED_WORDS = "Tin Hat isn't allowed to use your microphone. Allow microphone access and try again (you can stay muted in the call).";
+export const MIC_NONE_WORDS = "no microphone was found. Connect one and try again (you can stay muted in the call).";
+export const MIC_DIDNT_START_WORDS = "your microphone didn't start. Allow microphone access or check it's connected, then try again (you can stay muted in the call).";
+
+/** `t` = the lower-cased raw error; "" = not a microphone failure. Only the join's mic step ("mic: …") or a text that
+ *  names the microphone counts. */
+function micFailWords(t: string): string {
+  if (!t.startsWith("mic:") && !t.includes("microphone")) return "";
+  if (/notallowed|not allowed|permission|denied|dismissed/.test(t)) return MIC_DENIED_WORDS;
+  if (/notfound|not found|no microphone|no device|no audio input/.test(t)) return MIC_NONE_WORDS;
+  if (/didn't start|never started|could not start|notreadable|not readable|notsupported|not supported/.test(t)) return MIC_DIDNT_START_WORDS;
+  return "";
 }
 
 // ---- M1: the decision ---------------------------------------------------------------------------------------------

@@ -44,7 +44,7 @@ import { keyFirst } from "@/core/matrix/moved";
 import { offersStartOver, START_OVER, USE_KEY } from "@/core/matrix/startOver";
 import { FirstKeyDialog, downloadKeyFile } from "@/features/selfhost/FirstKeyDialog";
 import { KEY_DOWNLOAD, KEY_SKIP_BACK, KEY_SKIP_CONFIRM, KEY_SKIP_TEXT, KEY_SKIP_TITLE } from "@/features/selfhost/firstrun";
-import { BasicButton, BasicCheckBox, BasicTextField, BusyIndicator, Button, ConfirmDialog, Dialog, Icon, TextArea, cx, useIsMobile } from "@/ui";
+import { Button, BasicCheckBox, TextField, BusyIndicator, ConfirmDialog, Dialog, Icon, TextArea, cx, useIsMobile } from "@/ui";
 import s from "./dialogs.module.css";
 import * as linkLab from "@/lab/linkLab";
 
@@ -274,8 +274,8 @@ export function VerifyDeviceDialog({ open, onClose }: { open: boolean; onClose: 
   };
   const waysOut = (
     <>
-      <BasicButton className={s.full} flat text={USE_KEY} disabled={hold || ui.busy} onClick={() => wayOut("key")} />
-      <BasicButton className={s.full} flat text={START_OVER.link} disabled={hold || ui.busy} onClick={() => wayOut("start-over")} />
+      <Button className={s.full} flat text={USE_KEY} disabled={hold || ui.busy} onClick={() => wayOut("key")} />
+      <Button className={s.full} flat text={START_OVER.link} disabled={hold || ui.busy} onClick={() => wayOut("start-over")} />
     </>
   );
 
@@ -312,9 +312,9 @@ export function VerifyDeviceDialog({ open, onClose }: { open: boolean; onClose: 
             <span className={s.text}>
               Verifying proves this really is you, so encrypted messages can be read here and others stop seeing warnings about you.
             </span>
-            <BasicButton className={cx(s.full, s.hl)} highlighted text="Use another device" disabled={ui.busy} onClick={() => void startDeviceVerification()} />
+            <Button className={cx(s.full, s.hl)} highlighted text="Use another device" disabled={ui.busy} onClick={() => void startDeviceVerification()} />
             <span className={s.dim}>Compare seven emoji with a device you're already signed in to. Nothing to type.</span>
-            <BasicButton
+            <Button
               className={s.full}
               flat
               text={ui.keyPathOpen ? "Hide the Security Key option" : USE_KEY}
@@ -325,7 +325,7 @@ export function VerifyDeviceDialog({ open, onClose }: { open: boolean; onClose: 
         {st === "" && (ui.keyPathOpen || keyOnly) && (
           <div className={s.col4}>
             {!keyOnly && <span className={s.dim}>It's the Security Key you saved when you first set up encryption (Tin Hat shows it only once, so look where you keep it: a password manager, a note, a printout).</span>}
-            <BasicTextField
+            <TextField
               className={cx(s.full, MASK_BY_CSS && !showKey && s.masked)}
               type={MASK_BY_CSS || showKey ? "text" : "password"}
               autoComplete="off"
@@ -340,7 +340,7 @@ export function VerifyDeviceDialog({ open, onClose }: { open: boolean; onClose: 
               onAccepted={() => void verifyKey()}
             />
             <BasicCheckBox text="Show the key" checked={showKey} disabled={ui.busy} onToggled={setShowKey} />
-            <BasicButton
+            <Button
               className={cx(s.full, keyOnly && s.hl)}
               highlighted={keyOnly}
               text={ui.busy ? (keyOnly ? "Unlocking…" : "Verifying…") : keyOnly ? "Unlock with Security Key" : "Verify with Security Key"}
@@ -358,7 +358,7 @@ export function VerifyDeviceDialog({ open, onClose }: { open: boolean; onClose: 
             sees it with the Security Key panel only, as before (offersStartOver). */}
         {st === "" && (offers || ui.keyPathOpen || keyOnly) && (
           <div className={s.col4}>
-            <BasicButton className={s.full} flat text={soOpen ? START_OVER.back : START_OVER.link} disabled={ui.busy} onClick={() => setSoOpen(!soOpen)} />
+            <Button className={s.full} flat text={soOpen ? START_OVER.back : START_OVER.link} disabled={ui.busy} onClick={() => setSoOpen(!soOpen)} />
             {soOpen && (
               <form className={s.col4} data-start-over onSubmit={(e) => e.preventDefault()}>
                 <span className={s.text}>
@@ -368,7 +368,7 @@ export function VerifyDeviceDialog({ open, onClose }: { open: boolean; onClose: 
                 {/* whose password this is: without a username field iOS read the form as "change password" and offered
                     to make up a new one (and save it over the real one): iPhone/iPad sweep 2026-10-25 */}
                 <input className="th-sr-only" type="text" name="username" autoComplete="username" value={me} readOnly tabIndex={-1} aria-hidden="true" />
-                <BasicTextField
+                <TextField
                   className={s.full}
                   type="password"
                   autoComplete="current-password"
@@ -381,7 +381,7 @@ export function VerifyDeviceDialog({ open, onClose }: { open: boolean; onClose: 
                 />
                 {/* S9 hold here too: a way out (waiting / cancelled) opens this form on the first screen, a new layout
                     under the finger, so its field + button wait out the hold like the buttons that led here */}
-                <BasicButton className={s.full} text={START_OVER.button} disabled={ui.busy || hold || !soPw} onClick={() => void startOver(soPw)} />
+                <Button className={s.full} text={START_OVER.button} disabled={ui.busy || hold || !soPw} onClick={() => void startOver(soPw)} />
                 {v.startOverNote && (
                   <span className={cx(s.text, s.neg)} data-start-over-note>
                     {v.startOverNote}
@@ -395,11 +395,11 @@ export function VerifyDeviceDialog({ open, onClose }: { open: boolean; onClose: 
           <div className={s.col8}>
             {spinner}
             <span className={cx(s.text, s.center, s.note)} data-verify-note>{v.sasNote}</span>
-            {v.sasIncoming && st === "waiting" && <BasicButton className={cx(s.full, s.hl)} highlighted text="Accept" disabled={hold} onClick={() => void acceptDeviceVerification()} />}
+            {v.sasIncoming && st === "waiting" && <Button className={cx(s.full, s.hl)} highlighted text="Accept" disabled={hold} onClick={() => void acceptDeviceVerification()} />}
             {!v.sasIncoming && st === "waiting" && v.sasCanStart && (
-              <BasicButton className={cx(s.full, s.hl)} highlighted text={SAS_START_BUTTON} disabled={hold} onClick={() => void startSasComparison()} />
+              <Button className={cx(s.full, s.hl)} highlighted text={SAS_START_BUTTON} disabled={hold} onClick={() => void startSasComparison()} />
             )}
-            <BasicButton className={s.full} flat text="Cancel" disabled={hold} onClick={() => void cancelDeviceVerification()} />
+            <Button className={s.full} flat text="Cancel" disabled={hold} onClick={() => void cancelDeviceVerification()} />
             {offers && st === "waiting" && waysOut}
           </div>
         )}
@@ -414,8 +414,8 @@ export function VerifyDeviceDialog({ open, onClose }: { open: boolean; onClose: 
                 </div>
               ))}
             </div>
-            <BasicButton className={cx(s.full, s.hl)} highlighted text="They match" disabled={hold} onClick={() => void confirmSasMatch()} />
-            <BasicButton className={s.full} flat text="They don't match" disabled={hold} onClick={() => void cancelDeviceVerification({ mismatch: true })} />
+            <Button className={cx(s.full, s.hl)} highlighted text="They match" disabled={hold} onClick={() => void confirmSasMatch()} />
+            <Button className={s.full} flat text="They don't match" disabled={hold} onClick={() => void cancelDeviceVerification({ mismatch: true })} />
           </div>
         )}
         {(st === "done" || st === "cancelled") && (
@@ -430,11 +430,11 @@ export function VerifyDeviceDialog({ open, onClose }: { open: boolean; onClose: 
               />
             )}
             <span className={cx(s.text, st === "done" ? s.pos : s.neg, s.note, mobile && s.center)} data-verify-note>{v.sasNote}</span>
-            {st === "cancelled" && <BasicButton className={s.full} text="Try again" disabled={hold} onClick={() => void startDeviceVerification()} />}
+            {st === "cancelled" && <Button className={s.full} text="Try again" disabled={hold} onClick={() => void startDeviceVerification()} />}
             {st === "cancelled" && v.sasCanBootstrap && (
               <>
                 <span className={s.dim}>Setting this up needs your account password — the server asks for it before it will trust new keys.</span>
-                <BasicTextField
+                <TextField
                   className={s.full}
                   type="password"
                   autoComplete="current-password"
@@ -444,7 +444,7 @@ export function VerifyDeviceDialog({ open, onClose }: { open: boolean; onClose: 
                   onChange={(e) => setPw(e.target.value)}
                   onAccepted={bootstrap}
                 />
-                <BasicButton className={cx(s.full, s.hl)} highlighted disabled={!pw} text="Set up encryption on this device" onClick={bootstrap} />
+                <Button className={cx(s.full, s.hl)} highlighted disabled={!pw} text="Set up encryption on this device" onClick={bootstrap} />
               </>
             )}
             {offers && st === "cancelled" && waysOut}

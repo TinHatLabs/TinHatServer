@@ -8,6 +8,7 @@ import { EventStatus, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { bodyIsOnlyEmbed, extractEmbeds, previewCandidate, stripReplyFallback, type Embed } from "./embeds";
 import { htmlToText } from "./html";
 import { utdRow } from "./utd";
+import { msgOf } from "./inlineImage";
 import { readDice } from "@/widgets/dice";
 import { START_TYPES, readStart } from "@/widgets/polls";
 import { currentRelation } from "@/core/matrix/moved";
@@ -44,6 +45,8 @@ export interface MediaRef {
   name: string;
   /** local object URL (upload echo) */
   localUrl?: string;
+  /** ui-audit ws09: an encrypted picture's own encrypted thumbnail (info.thumbnail_file; w/h 0 = not given) */
+  thumb?: { file: NonNullable<MediaRef["file"]>; mimetype: string; w: number; h: number };
 }
 
 export interface ReplyRef {
@@ -194,10 +197,15 @@ function mediaOf(c: C, msgtype: string, localUrl?: string): MediaRef | null {
   if (!kind) return null;
   const file = c.file && typeof c.file === "object" ? (c.file as MediaRef["file"]) : undefined;
   const url = typeof c.url === "string" ? c.url : undefined;
+  // ui-audit ws09 (lib/inlineImage): only an encrypted message's thumbnail_file counts (never a plain thumbnail_url)
+  const ti = info.thumbnail_info && typeof info.thumbnail_info === "object" ? (info.thumbnail_info as C) : {};
+  const tsize = kind === "image" ? msgOf(c).thumb : null;
+  const thumb = tsize ? { file: info.thumbnail_file as NonNullable<MediaRef["file"]>, mimetype: typeof ti.mimetype === "string" ? ti.mimetype : "image/jpeg", w: tsize.w, h: tsize.h } : undefined;
   return {
     kind,
     url,
     file,
+    thumb,
     mimetype: typeof info.mimetype === "string" ? info.mimetype : "",
     size: typeof info.size === "number" ? info.size : 0,
     w: typeof info.w === "number" ? info.w : 0,

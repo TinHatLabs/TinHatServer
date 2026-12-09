@@ -1,10 +1,11 @@
 // MediaBlocks.tsx — the media inside a ChatBubble (CB:614-976): inline/animated image, placeholder,
 // video card, file card, inline audio player, big-audio chip. E2EE attachments decrypt through core media.
 import { useEffect, useRef, useState } from "react";
-import { useMessageMedia } from "@/core/matrix";
+import { acquireEncryptedMedia, acquireMxcUrl, useEncryptedMedia, useMessageMedia, useMxcUrl, type EncryptedFile } from "@/core/matrix";
 import { AnimatedImage, BusyIndicator, Icon, ToolButton, Slider, useTip, cx } from "@/ui";
 import { fileGlyph, fmtDuration, fmtSize } from "./lib/format";
 import type { MediaRef } from "./lib/model";
+import { choose, covers, displaySize, imageBox as fetchBox, learnedServerMax, noteServerThumb, type Box, type Pick } from "./lib/inlineImage";
 import { mediaBlob, openMedia, saveMedia } from "./actions";
 import { useNowPlaying } from "./lib/useNowPlaying";
 import s from "./Bubble.module.css";
@@ -17,6 +18,25 @@ function useMediaUrl(m: MediaRef, enabled: boolean, retry: number): string | und
   return m.localUrl ?? url;
 }
 
+/** ui-audit ws09 (lib/inlineImage): what the bubble shows — the full file, the server's thumbnail at the box, or the
+ *  event's own encrypted thumbnail (an encrypted file never goes to the server's thumbnailer). Every hook runs each time. */
+function usePictureUrl(m: MediaRef, pick: Pick, box: Box, retry: number): string | undefined {
+  const full = useMediaUrl(m, pick === "full", retry);
+  const server = useMxcUrl(pick === "server" ? m.url : undefined, { width: box.w, height: box.h, method: "scale" });
+  const tfile = m.thumb?.file as EncryptedFile | undefined; // the event's JSON (MediaRef keeps only what it reads)
+  const thumb = useEncryptedMedia(pick === "thumb" ? tfile : undefined, m.thumb?.mimetype);
+  return pick === "full" ? full : pick === "server" ? server : thumb;
+}
+
+/** The full picture for the lightbox, acquired when it opens (it releases it on close). */
+export type FullPicture = () => { promise: Promise<string>; release: () => void };
+function acquireFull(m: MediaRef): FullPicture | undefined {
+  const { file, url, mimetype } = m;
+  if (file) return () => acquireEncryptedMedia(file as EncryptedFile, mimetype);
+  if (url) return () => acquireMxcUrl(url);
+  return undefined;
+}
+
 export function imageBox(m: MediaRef, maxW: number): { w: number; h: number; known: boolean } {
   if (m.w > 0 && m.h > 0) {
     const fit = Math.min(1, maxW / m.w, 360 / m.h);
@@ -25,12 +45,18 @@ export function imageBox(m: MediaRef, maxW: number): { w: number; h: number; kno
   return { w: maxW, h: Math.round((maxW * 9) / 16), known: false };
 }
 
-export function ImageBlock({ m, maxW, mine, onOpen }: { m: MediaRef; maxW: number; mine: boolean; onOpen: (src: string, w: number, h: number) => void }) {
+export function ImageBlock({ m, maxW, mine, onOpen }: { m: MediaRef; maxW: number; mine: boolean; onOpen: (src: string, w: number, h: number, full?: FullPicture) => void }) {
   const [retry, setRetry] = useState(0);
   const [err, setErr] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null);
-  const src = useMediaUrl(m, true, retry);
+  // ui-audit ws09: the box in device pixels (the bubble's cap × the screen's ratio); a thumbnail that turned out too
+  // small for it → the full file
+  const [fullOnly, setFullOnly] = useState(false);
+  const shown = displaySize([m.w, m.h], { w: maxW, h: 360 });
+  const ibox = fetchBox(shown.w, shown.h, window.devicePixelRatio);
+  const pick: Pick = m.localUrl || fullOnly ? "full" : choose({ mimetype: m.mimetype, w: m.w, h: m.h, encrypted: !!m.file, thumb: m.thumb ? { w: m.thumb.w, h: m.thumb.h } : null }, ibox, learnedServerMax());
+  const src = usePictureUrl(m, pick, ibox, retry);
   const known = m.w > 0 && m.h > 0;
   const box = imageBox(nat && !known ? { ...m, w: nat.w, h: nat.h } : m, maxW);
   if (!src && !err && !m.url && !m.file && !m.localUrl) {
@@ -60,7 +86,7 @@ export function ImageBlock({ m, maxW, mine, onOpen }: { m: MediaRef; maxW: numbe
           setErr(false);
           setLoaded(false);
           setRetry((n) => n + 1);
-        } else if (src) onOpen(src, nat?.w ?? m.w, nat?.h ?? m.h);
+        } else if (src) onOpen(src, known ? m.w : pick === "full" ? (nat?.w ?? 0) : 0, known ? m.h : pick === "full" ? (nat?.h ?? 0) : 0, pick !== "full" ? acquireFull(m) : undefined);
       }}
     >
       {!loaded && !err && (
@@ -86,8 +112,13 @@ export function ImageBlock({ m, maxW, mine, onOpen }: { m: MediaRef; maxW: numbe
           clickPlays={false}
           style={{ opacity: loaded ? 1 : 0 }}
           onReady={(w, h) => {
+            if (pick !== "full" && !covers([m.w, m.h], ibox, [w, h])) {
+              if (pick === "server") noteServerThumb([m.w, m.h], [w, h]); // later pictures skip a thumbnail sure to be too small
+              setFullOnly(true); // still loading: the full file is on its way
+              return;
+            }
             setLoaded(true);
-            if (!known) setNat({ w, h });
+            if (!known) setNat({ w, h }); // a thumbnail has the picture's aspect: the same box
           }}
           onError={() => setErr(true)}
         />

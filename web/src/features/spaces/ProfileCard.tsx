@@ -5,7 +5,7 @@
 // (LOCAL preview only — never into a call) and "Close". A slower fetch for someone else never
 // overwrites the card (keyed by mxid).
 import { useEffect, useRef, useState } from "react";
-import { Avatar, BasicButton, Popover, localpart, useIsMobile } from "@/ui";
+import { Avatar, Button, Popover, localpart, useIsMobile } from "@/ui";
 import { PresenceLine } from "@/features/presence";
 import { fetchMedia } from "@/core/matrix";
 import { toast } from "@/core/bus";
@@ -87,14 +87,14 @@ export function ProfileCardPopup({ roomId, mxid, name, avatar, onClose }: { room
         <PersonButtons mxid={mxid} roomId={roomId} name={shownName} onDone={onClose} />
         <div className={s.buttons}>
           {card.joinSound && (
-            <BasicButton
+            <Button
               text="Play join sound"
               icon="media-playback-start"
               onClick={() => void playJoinSoundLocally(card.joinSound)}
             />
           )}
           <span className={s.fill} />
-          <BasicButton text="Close" onClick={onClose} />
+          <Button text="Close" onClick={onClose} />
         </div>
       </div>
     </Popover>

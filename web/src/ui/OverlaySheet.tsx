@@ -19,6 +19,7 @@ import { useIsMobile } from "./formFactor";
 import { BACK_LEVEL_DIALOG, useBackToClose } from "./backStack";
 import { trapTab, type DialogButton, type StandardButton } from "./Dialog";
 import { cx, useHoverPress } from "./hooks";
+import { DIALOG_IN, PopupExit, VEIL_IN } from "./popupMotion"; // ui-audit ws06: the house dialog motion (was Kirigami's 200 ms + 36 px rise)
 import s from "./OverlaySheet.module.css";
 
 export interface OverlaySheetProps {
@@ -186,6 +187,8 @@ export function PromptDialog({
 }: PromptDialogProps) {
   const mobilePD = useIsMobile();
   const ref = useRef<HTMLDivElement>(null);
+  const centerRef = useRef<HTMLDivElement>(null);
+  const dimRef = useRef<HTMLDivElement>(null);
   const reject = () => {
     onRejected?.();
     onClose();
@@ -213,14 +216,14 @@ export function PromptDialog({
   const icon = dialogType ? `data-${dialogType}` : "";
   return (
     <OverlayPortal>
-      <div className={s.pdDim} />
-      <div className={s.center}>
+      <div ref={dimRef} className={cx(s.pdDim, VEIL_IN)} />
+      <div ref={centerRef} className={s.center}>
         <div
           ref={ref}
           role="dialog"
           aria-modal
           aria-label={title}
-          className={cx(s.prompt, className)}
+          className={cx(s.prompt, DIALOG_IN, className)}
           style={{ width: preferredWidth ? `min(${preferredWidth + 2}px, calc(100vw - 16px))` : undefined }}
           onKeyDown={(e) => trapTab(e, ref.current)}
         >
@@ -249,6 +252,7 @@ export function PromptDialog({
           )}
         </div>
       </div>
+      <PopupExit box={centerRef} veil={dimRef} />
     </OverlayPortal>
   );
 }

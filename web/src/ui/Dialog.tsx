@@ -13,6 +13,7 @@ import { useIsMobile } from "./formFactor";
 import { BasicButton } from "./Button";
 import { TextField } from "./TextField";
 import { cx } from "./hooks";
+import { DIALOG_IN, PopupExit, VEIL_IN } from "./popupMotion";
 import s from "./Dialog.module.css";
 
 export type StandardButton = "ok" | "cancel" | "close" | "yes" | "no" | "save" | "apply" | "discard" | "help";
@@ -85,6 +86,8 @@ export function Dialog({
   initialFocus,
 }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const centerRef = useRef<HTMLDivElement>(null);
+  const dimRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const reject = () => {
     onRejected?.();
@@ -128,14 +131,14 @@ export function Dialog({
   const all = [...std, ...buttons];
   return (
     <OverlayPortal>
-      {modal && <div className={s.dim} />}
-      <div className={s.center}>
+      {modal && <div ref={dimRef} className={cx(s.dim, VEIL_IN)} />}
+      <div ref={centerRef} className={s.center}>
         <div
           ref={ref}
           role="dialog"
           aria-modal={modal}
           aria-labelledby={title ? titleId : undefined}
-          className={cx(s.dialog, className)}
+          className={cx(s.dialog, DIALOG_IN, className)}
           style={{ width, ...style }}
           tabIndex={-1}
           onKeyDown={(e) => {
@@ -173,6 +176,7 @@ export function Dialog({
           )}
         </div>
       </div>
+      <PopupExit box={centerRef} veil={dimRef} />
     </OverlayPortal>
   );
 }

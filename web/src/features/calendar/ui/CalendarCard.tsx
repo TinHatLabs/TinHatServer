@@ -58,7 +58,7 @@ export function CalendarCard({ event }: TimelineRendererProps) {
   const mineNow = useMine(live);
   const wantServer = !!live && live.canceled !== true && (!!live.game || !!live.gameId);
   const gs = useGameServers(wantServer);
-  const linked = wantServer && gs.status ? linkServer({ game: live!.game, gameId: live!.gameId }, gs.status) : null;
+  const linked = wantServer && gs.status ? linkServer({ game: live!.game, gameId: live!.gameId, container: marker?.container ?? null }, gs.status) : null;
   void cid;
   if (!marker) return null;
   const me = peekClient()?.getUserId() ?? "";

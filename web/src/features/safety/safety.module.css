@@ -57,7 +57,7 @@
   box-shadow: inset 0 0 0 2px var(--th-dialog-button-danger-border-focus);
 }
 .danger:disabled {
-  opacity: 0.5;
+  opacity: var(--th-disabled-opacity);
   cursor: default;
 }
 .person {

@@ -3,7 +3,7 @@
 // virtualized (only the rows in view ± 2 exist) — filtered live by the search and the variant. A dropped file opens
 // the import dialog with it.
 import { useMemo, useRef, useState, type DragEvent } from "react";
-import { BasicToolButton, Button, EmptyState, ScrollArea, SearchField, ToolButton, useIsMobile } from "@/ui";
+import { ToolButton, Button, EmptyState, ScrollArea, SearchField, useIsMobile } from "@/ui";
 import { entryOf, useLibrary, type LibraryEntry } from "@/ui/themeLibrary";
 import { chooseTheme, undoLast, useThemeState, type MyTheme } from "@/ui/themeStore";
 import { ThemeCard } from "./ThemeCard";
@@ -62,7 +62,7 @@ export function ThemeGallery({ onBack, onImport, actions }: { onBack: () => void
   const filterButtons = (
     <div className={t.filter} role="radiogroup" aria-label="Show">
       {(["all", "dark", "light"] as Filter[]).map((f) => (
-        <BasicToolButton
+        <ToolButton
           key={f}
           display="textOnly"
           text={f === "all" ? "All" : f === "dark" ? "Dark" : "Light"}
@@ -107,7 +107,7 @@ export function ThemeGallery({ onBack, onImport, actions }: { onBack: () => void
       <div className={t.toolbar}>
         {!mobile && (
           <div className={t.toolRow}>
-            <BasicToolButton iconName="go-previous-symbolic" text="Appearance" onClick={onBack} />
+            <ToolButton iconName="go-previous-symbolic" text="Appearance" onClick={onBack} />
             <span className={t.title}>Themes</span>
             <span className={t.spacer} />
             {!st.myThemesReadOnly && <Button text="Import a theme…" icon="document-open-symbolic" onClick={() => onImport()} />}

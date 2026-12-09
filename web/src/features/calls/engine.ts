@@ -86,6 +86,7 @@ import {
   ownStateKey,
 } from "./rtc";
 import * as audio from "./audio";
+import { micRefusedBeforeJoin } from "./micprobe";
 import { AFK_TYPE, MEMBER_TYPE, avatarMxc, b64encode, deviceOf, displayName, errText, isRecorder, mxidOf, sleep, withTimeout } from "./util";
 import { REFUSE_TEXT, joinFailWords, RESEND_AFTER_USE_MS, createPlanner, jwtPayloadText, mintAtStep, resendPlan, type FocusDecision, type PlanAction } from "./callrules";
 import { askCallHost, dismissHostAsk, trustCallHost } from "./hostsheet";
@@ -3139,6 +3140,13 @@ async function doJoin(roomId: string, gen: number, restore: boolean | null, watc
   try {
     if (!me || !dev) throw new Error("not signed in");
     if (!isE2EESupported()) throw new Error("this browser can't encrypt calls (end-to-end encryption is not supported here)");
+    // (mic-less-join) a microphone the browser already refuses ends the join HERE, before anything is sent (no call
+    // membership, no token): the user gets the reason at once, not after 30 s or after peers saw a member who never talks
+    if (!watch && !hooks.micPublishBlocked(roomId).muted) {
+      const why = await micRefusedBeforeJoin();
+      if (why) throw new Error(`mic: ${why}`);
+    }
+    if (stale(gen)) return fail("superseded"); // a leave / newer join while the browser answered (Astra r1)
     // one owner of the microphone (docs/VOICE-NOTES.md §2): a voice note being recorded stops into review first (≤ 2 s)
     await releaseMicForCall(2000);
     if (!(await takeCallLock(dev, holdsTabLock(), roomId))) {

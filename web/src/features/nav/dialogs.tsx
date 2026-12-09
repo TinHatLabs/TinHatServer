@@ -8,7 +8,7 @@ import { create } from "zustand";
 import { SERVER_LABEL } from "@/core/bearer";
 import { toast, useBus } from "@/core/bus";
 import { canSendState, getSession, guestLeaveConfirm, logout, peekClient, useCryptoStatus } from "@/core/matrix";
-import { BasicCheckBox, BasicTextField, ConfirmDialog, PromptDialog, cx, useIsMobile } from "@/ui";
+import { BasicCheckBox, TextField, ConfirmDialog, PromptDialog, cx, useIsMobile } from "@/ui";
 import sheet from "@/features/settings/dialogs.module.css";
 import { createDm, createRoom, copyText, inviteToRoom, joinByLink, joinRoom, leaveRoom, setActivity, setRecording } from "./actions";
 import { getCurrentRoom, openRoomId } from "./open";
@@ -243,8 +243,8 @@ function NewRoomDialog({ space: initialSpace, parent, parentName, onClose }: { s
       className={one.className}
     >
       <div className={s.body}>
-        <BasicTextField className={s.field} placeholder={space ? "Space name" : "Room name"} value={name} autoFocus onChange={(e) => setName(e.target.value)} onAccepted={() => void submit()} />
-        {!space && <BasicTextField className={s.field} placeholder="What's it about? (optional)" value={topic} onChange={(e) => setTopic(e.target.value)} onAccepted={() => void submit()} />}
+        <TextField className={s.field} placeholder={space ? "Space name" : "Room name"} value={name} autoFocus onChange={(e) => setName(e.target.value)} onAccepted={() => void submit()} />
+        {!space && <TextField className={s.field} placeholder="What's it about? (optional)" value={topic} onChange={(e) => setTopic(e.target.value)} onAccepted={() => void submit()} />}
         <BasicCheckBox text="Private — people need an invite" checked={priv} onToggled={setPriv} />
         {showPutIn && <BasicCheckBox text={`Put it in ${parentName}`} checked={putIn} onToggled={setPutIn} />}
         {/* only a PUBLIC room in the space is open to its members; a private one still needs an invite */}
@@ -318,7 +318,7 @@ function JoinSpaceDialog({ onClose }: { onClose: () => void }) {
       ]}
     >
       <div className={s.body}>
-        <BasicTextField className={s.field} placeholder="Paste an invite link" value={v} autoFocus onChange={(e) => setV(e.target.value)} onAccepted={submit} />
+        <TextField className={s.field} placeholder="Paste an invite link" value={v} autoFocus onChange={(e) => setV(e.target.value)} onAccepted={submit} />
         <div className={s.hint}>Anything works: an invite link, a matrix.to link, or an address like #general:{SERVER_LABEL}.</div>
         <div className={s.hint}>Haven't got a link? Make your own space and invite people to it.</div>
       </div>
@@ -348,7 +348,7 @@ function NowPlayingDialog({ roomId, name, onClose }: { roomId: string; name: str
       ]}
     >
       <div className={s.body}>
-        <BasicTextField className={s.field} placeholder="What are you playing?" value={v} autoFocus onChange={(e) => setV(e.target.value)} onAccepted={() => v.trim() && set(v)} />
+        <TextField className={s.field} placeholder="What are you playing?" value={v} autoFocus onChange={(e) => setV(e.target.value)} onAccepted={() => v.trim() && set(v)} />
       </div>
     </PromptDialog>
   );
@@ -360,6 +360,7 @@ export const SHORTCUT_ROWS: Array<[string, string]> = [
   ["Ctrl+K", "Jump to any room"],
   ["Ctrl+,", "Settings"],
   ["Ctrl+F", "Filter rooms"],
+  ["Ctrl+Shift+F", "Search messages in this room"],
   ["Ctrl+/", "Keyboard shortcuts"],
   ["Alt+↑ / Alt+↓", "Previous / next room  (+Shift: unread only)"],
   ["Ctrl+Shift+M", "Mute / unmute your mic"],
@@ -391,6 +392,8 @@ export function shortcutRows(): Array<[string, string]> {
         return [ch.has("app.settings.open") ? k("app.settings.open") : key, d];
       case "Ctrl+F":
         return [ch.has("nav.roomList.filter") ? k("nav.roomList.filter") : key, d];
+      case "Ctrl+Shift+F":
+        return [ch.has("room.search") ? k("room.search") : key, d];
       case "Ctrl+/":
         return [ch.has("app.shortcuts.open") ? k("app.shortcuts.open") : key, d];
       case "Alt+↑ / Alt+↓":

@@ -4,7 +4,7 @@
 // --tinhat-dev) or ?icongallery=1 (TINHAT_GUI_ICONGALLERY). Animated = motion record present (native
 // counted `.anim` only and always showed 0 — docs/native-bugs/settings.md).
 import { useMemo, useState } from "react";
-import { BasicButton, BasicCheckBox, BasicTextField, ComboBox, Heading, Icon, loadIconIndex, useIconIndex, cx } from "@/ui";
+import { Button, BasicCheckBox, TextField, ComboBox, Heading, Icon, loadIconIndex, useIconIndex, cx } from "@/ui";
 import s from "./IconGallery.module.css";
 
 export const GALLERY_NAMES = [
@@ -212,10 +212,10 @@ export function IconGallery() {
               ? `Pack: iconpack/web (bundled)  ·  ${animCount} of ${GALLERY_NAMES.length} animated  ·  static theme from the pack`
               : "No icon pack found — showing Breeze. Reload to try again."}
           </span>
-          <BasicButton text="Reload pack" icon="view-refresh-symbolic" onClick={() => void loadIconIndex().finally(() => setGen((g) => g + 1))} />
+          <Button text="Reload pack" icon="view-refresh-symbolic" onClick={() => void loadIconIndex().finally(() => setGen((g) => g + 1))} />
         </div>
         <div className={cx(s.row, s.wrap)}>
-          <BasicTextField style={{ width: 260 }} placeholder="Filter names…" aria-label="Filter names" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <TextField style={{ width: 260 }} placeholder="Filter names…" aria-label="Filter names" value={filter} onChange={(e) => setFilter(e.target.value)} />
           <span className={s.dim}>Size</span>
           <ComboBox variant="basic" aria-label="Size" model={SIZES.map(String)} currentIndex={size} onActivated={setSize} style={{ width: 100 }} />
           <BasicCheckBox text="Play all" checked={playAll} onToggled={setPlayAll} />

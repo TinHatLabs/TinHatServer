@@ -235,7 +235,7 @@ export function HearPill({ p }: { p: PillModel }) {
   }, [p.text, p.action, p.icon]);
   const text = short ? (p.shortText ?? p.text) : p.text;
   const action = short ? (p.shortAction ?? p.action) : p.action;
-  useTip(ref, short ? `${p.text}${p.action ? " · " + p.action : ""}\n${p.tip ?? ""}` : p.tip, { delay: 300 });
+  useTip(ref, short ? `${p.text}${p.action ? " · " + p.action : ""}\n${p.tip ?? ""}` : p.tip);
   return (
     <div
       ref={ref}

@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ClientPrefix, Method, type MatrixEvent } from "matrix-js-sdk";
 import { peekClient, useClient } from "@/core/matrix";
-import { Avatar, BasicButton, Icon, cx } from "@/ui";
+import { Avatar, Button, Icon, cx } from "@/ui";
 import { useBackToClose } from "@/ui/backStack";
 import { useIsMobile } from "@/ui/formFactor";
 import { ConversationView } from "../ConversationView";
@@ -252,8 +252,8 @@ function ThreadList({ roomId, listRef }: { roomId: string; listRef: React.RefObj
   return (
     <div className={s.pane}>
       <div className={s.filters} role="group" aria-label="Which threads">
-        <BasicButton text="All threads" checked={filter === "all"} onClick={() => setThreadsFilter("all")} className={s.filterBtn} />
-        <BasicButton text="My threads" checked={filter === "mine"} onClick={() => setThreadsFilter("mine")} className={s.filterBtn} />
+        <Button text="All threads" checked={filter === "all"} onClick={() => setThreadsFilter("all")} className={s.filterBtn} />
+        <Button text="My threads" checked={filter === "mine"} onClick={() => setThreadsFilter("mine")} className={s.filterBtn} />
       </div>
       <div ref={listRef} className={s.list} role="list" aria-label="Threads" onKeyDown={onKey}>
         {order.map((root) => {

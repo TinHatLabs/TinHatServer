@@ -16,7 +16,7 @@ import {
   MenuSeparator,
   ScrollArea,
   TextField,
-  BasicToolButton,
+  ToolButton,
   localpart,
   senderColor,
   useTip,
@@ -288,7 +288,7 @@ export function MembersTab({ mobile, onManageRoles }: { mobile?: boolean; onMana
 
 function RoleCheckItem({ name, checked, assignable, onTriggered }: { name: string; checked: boolean; assignable: boolean; onTriggered: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  useTip(ref, assignable ? "" : "You can't give a role ranked above yours", { delay: 300 });
+  useTip(ref, assignable ? "" : "You can't give a role ranked above yours");
   return (
     <div ref={ref} style={{ opacity: assignable ? 1 : 0.5 }}>
       <CheckMenuItem text={name} checked={checked} onTriggered={onTriggered} />
@@ -370,7 +370,7 @@ function MemberRowView({
       </div>
       {!mobile && chips}
       {row.membership !== "join" && <span className={cx(s.statePill, row.membership === "ban" && s.statePillBan)}>{row.membership === "invite" ? "Invited" : "Banned"}</span>}
-      <BasicToolButton
+      <ToolButton
         className={cx(s.more, menuTarget && s.moreOn)}
         iconName="view-more-symbolic"
         display="iconOnly"

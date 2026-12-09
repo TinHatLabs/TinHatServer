@@ -299,7 +299,7 @@
   align-items: center;
   gap: 4px;
   height: 22px;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
 }
 .part:hover {
   background: var(--th-rooms-caller-bg-hover);

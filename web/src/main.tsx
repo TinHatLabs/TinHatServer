@@ -3,7 +3,7 @@
 // "Starting up" card index.html painted before any script ran.
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { getPref } from "@/core/prefs";
+import { getPrefRaw } from "@/core/prefs";
 import { loadFeatures } from "@/core/registry";
 import { AppErrorBoundary, applyReducedMotion, installMotion, loadIconIndex, showFatalCard } from "@/ui";
 import { bootTheme } from "@/ui/themeStore";
@@ -17,7 +17,7 @@ import { initFontSet } from "@/ui/fontset";
 bootTheme();
 // P22 round 2: the layout form's own density (the Handheld preset) is drawn while that layout is on
 installLayoutDensity();
-applyReducedMotion(getPref("reduce-motion", false));
+applyReducedMotion(getPrefRaw("reduce-motion")); // 12.3: the raw value — "never" = Off
 // GPU.md §1: the window state (<html data-win>), the motion switch (<html data-animate>) and the caret rule — before
 // the first render, so nothing animates on a page that opens unfocused or with Reduce motion on
 installMotion();

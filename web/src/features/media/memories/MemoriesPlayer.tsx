@@ -9,7 +9,7 @@
 // Timing constants are the native ones (250 ms tick, 10 s load timeout, 3 s wait watchdog,
 // 1.2 s shared-seek throttle, 2 s follower tolerance, 60 s stale clock, 0.75 s tile drift, …).
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { BasicButton, Avatar, Button, GlowButton, Heading, HeaderIconButton, Icon, Slider, cx, useIsMobile, useTip } from "@/ui";
+import { Button, Avatar, GlowButton, Heading, HeaderIconButton, Icon, Slider, cx, useIsMobile, useTip } from "@/ui";
 import { useCallAny, isInCall } from "../shared/call";
 import { sameOrigin } from "../shared/clip";
 import { fmtDateLong, fmtTime, shortName, userIdOf } from "../shared/format";
@@ -991,7 +991,7 @@ export function MemoriesPlayer({ roomId, roomName, session, clips, resumeAt, onB
             onClick={() => setVolume(vol.volume, !vol.muted)}
           />
           <VolumeSlider value={vol.volume} onMoved={(v) => setVolume(v, v > 0 ? false : vol.muted)} />
-          <BasicButton
+          <Button
             className={s.syncBtn}
             text={synced ? "Stop sync" : "⟲ Sync with call"}
             highlighted={synced}
@@ -1087,7 +1087,7 @@ export function MemoriesPlayer({ roomId, roomName, session, clips, resumeAt, onB
 
 function PlayButton({ icon, tip, onClick }: { icon: string; tip: string; onClick: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
-  useTip(ref, tip, { delay: 500 });
+  useTip(ref, tip);
   return (
     <button ref={ref} type="button" className={s.playBtn} aria-label={tip} onClick={onClick}>
       <Icon name={icon} size={22} color="var(--th-memories-play-icon)" />
@@ -1149,9 +1149,8 @@ function PovPill({
       (upcoming ? ` · joins at ${fmtTime(pov.off)}` : "") +
       (gone ? ` · left at ${fmtTime(pov.end)}` : "") +
       (hidden ? " · hidden from the side rail" : ""),
-    { delay: 500 },
   );
-  useTip(eyeRef, hidden ? "Show in the side rail" : "Hide from the side rail", { delay: 400 });
+  useTip(eyeRef, hidden ? "Show in the side rail" : "Hide from the side rail");
   const suffix = onStage ? "· on stage" : upcoming ? `· joins ${fmtTime(pov.off)}` : gone ? `· left ${fmtTime(pov.end)}` : "";
   return (
     <span
@@ -1187,7 +1186,7 @@ function PovPill({
 
 function VoicesChip({ on, onPick }: { on: boolean; onPick: () => void }) {
   const ref = useRef<HTMLSpanElement>(null);
-  useTip(ref, "Just the voices — no video on stage (key 0)", { delay: 500 });
+  useTip(ref, "Just the voices — no video on stage (key 0)");
   return (
     <span ref={ref} role="button" tabIndex={0} className={cx(s.povPill, on && s.povOn)} onClick={onPick}>
       <span className={s.povLabel}>{`🎧 Voices only${on ? " · on stage" : ""}  0`}</span>
@@ -1246,7 +1245,7 @@ function SideTile({
   const hit = povOfFile(groups, track.file);
   const name = hit?.group.name ?? shortName(track.identity);
   const descr = povDescr(groups, track);
-  useTip(ref, `Put ${descr} on stage`, { delay: 700 });
+  useTip(ref, `Put ${descr} on stage`);
 
   useEffect(() => setSnapshot(!live), [live]);
 

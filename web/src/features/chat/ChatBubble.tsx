@@ -15,7 +15,7 @@ import { isJumbo, renderFormatted, renderPlain } from "./lib/html";
 import { utdOffersVerify, utdText } from "./lib/utd";
 import { isDiceRow, type Row } from "./lib/model";
 import { summaryLabel, summaryText } from "./threads/core";
-import { AudioChip, AudioPlayer, BIG_AUDIO, FileCard, ImageBlock, VideoCard } from "./MediaBlocks";
+import { AudioChip, AudioPlayer, BIG_AUDIO, FileCard, ImageBlock, VideoCard, type FullPicture } from "./MediaBlocks";
 import { EmbedCard } from "./EmbedCard";
 import { LinkPreviewCard } from "./LinkPreviewCard";
 import s from "./Bubble.module.css";
@@ -38,7 +38,7 @@ export interface BubbleHandlers {
   onJump: (eventId: string) => void;
   onRetry: (row: Row) => void;
   onDeleteLocal: (row: Row) => void;
-  onImage: (src: string, w: number, h: number, caption: string) => void;
+  onImage: (src: string, w: number, h: number, caption: string, full?: FullPicture) => void;
   /** threads (docs/THREADS.md): open this message's thread (start one on it); absent inside a thread's own panel */
   onThread?: (row: Row, opener: HTMLElement | null) => void;
   /** returns the timeline viewport's top (for the hover-bar tuck) */
@@ -372,7 +372,7 @@ function escapeName(n: string) {
 
 function Stamp({ text, tip, failed, mine, quiet }: { text: string; tip: string; failed: boolean; mine: boolean; quiet?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
-  useTip(ref, tip, { delay: 600 });
+  useTip(ref, tip);
   return (
     <div className={cx(s.stamp, failed && s.stampFailed, quiet && s.stampQuiet)} style={!failed && mine ? { color: "var(--th-bubble-own-meta-fg)" } : undefined}>
       <span ref={ref}>{text}</span>
@@ -408,7 +408,7 @@ function ReplyQuote({ row, roomId, mine, inner, onJump }: { row: Row; roomId: st
 
 function MediaBlock({ row, inner, mine, onImage }: { row: Row; inner: number; mine: boolean; onImage: BubbleHandlers["onImage"] }) {
   const m = row.media!;
-  if (m.kind === "image") return <ImageBlock m={m} maxW={inner} mine={mine} onOpen={(src, w, h) => onImage(src, w, h, m.name)} />;
+  if (m.kind === "image") return <ImageBlock m={m} maxW={inner} mine={mine} onOpen={(src, w, h, full) => onImage(src, w, h, m.name, full)} />;
   if (m.kind === "video") return <VideoCard m={m} maxW={inner} />;
   if (m.kind === "audio") return m.size > BIG_AUDIO ? <AudioChip m={m} mine={mine} /> : <AudioPlayer m={m} maxW={inner} mine={mine} />;
   return <FileCard m={m} maxW={inner} mine={mine} />;
@@ -419,7 +419,7 @@ function ReactionChip({ r, onClick }: { r: Row["reactions"][number]; onClick: ()
   const all = r.who.filter(Boolean);
   const shown = all.slice(0, 8).join(", ") + (all.length > 8 ? ` +${all.length - 8}` : "");
   const tip = all.length ? `${shown} reacted with ${r.key}` : `${r.mine ? "You" : "Someone"} reacted with ${r.key}`;
-  useTip(ref, tip, { delay: 450 });
+  useTip(ref, tip);
   return (
     <button
       ref={ref}
@@ -443,7 +443,7 @@ function Receipts({ users }: { users: ReceiptUser[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const names = users.map((u) => u.name);
   const tip = "Seen by " + names.slice(0, 10).join(", ") + (names.length > 10 ? ` +${names.length - 10}` : "");
-  useTip(ref, tip, { delay: 450 });
+  useTip(ref, tip);
   return (
     <div ref={ref} className={s.receipts}>
       {users.slice(0, 5).map((u, i) => (
@@ -523,7 +523,7 @@ function ReplierFace({ roomId, id, name, i }: { roomId: string; id: string; name
 function BarBtn({ emoji, icon, tip, on, onClick }: { emoji?: string; icon?: string; tip: string; on?: boolean; onClick: (el: HTMLElement) => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [hov, setHov] = useState(false);
-  useTip(ref, tip, { delay: 500 });
+  useTip(ref, tip);
   return (
     <button
       ref={ref}

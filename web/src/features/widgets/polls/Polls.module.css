@@ -104,7 +104,7 @@
   background: var(--th-widget-polls-new-bg-hover);
 }
 .newBtn:disabled {
-  opacity: 0.45;
+  opacity: var(--th-disabled-opacity);
   cursor: default;
 }
 .newBtn:focus-visible {

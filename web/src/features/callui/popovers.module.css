@@ -273,7 +273,7 @@
   font-weight: 700;
 }
 .card {
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   background: var(--th-health-card-bg);
   padding: 4px;
   display: flex;
@@ -307,7 +307,7 @@
   align-items: center;
 }
 .sharedCard {
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   background: var(--th-callbar-game-popup-shared-bg);
   padding: 4px;
   display: flex;

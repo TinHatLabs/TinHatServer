@@ -2,7 +2,7 @@
 //   CallOptionsPopover (CallOptionsPopover.qml — mic / speaker / camera faces), StreamPopover
 //   (StreamPopover.qml), HealthPopup (Main.qml:7512-7696), GamePopup (Main.qml:7751-7862).
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Popover, ComboBox, CheckBox, RadioButton, Switch, Button, BasicButton, BasicTextField, ToolButton, Icon, HintLabel, meterDriver, useIsMobile, useTip } from "@/ui";
+import { Popover, ComboBox, CheckBox, RadioButton, Switch, Button, TextField, ToolButton, Icon, HintLabel, meterDriver, useIsMobile, useTip } from "@/ui";
 import { openSettings, toast } from "@/core/bus";
 import { usePref, setPref } from "@/core/prefs";
 import { useServerFeature } from "@/core/server";
@@ -556,11 +556,11 @@ export function GamePopup({ open, onClose, anchor, roomId }: { open: boolean; on
     <Popover open onClose={onClose} anchor={anchor} placement="above" align="center" gap={8} margins={6} plain className={mobile ? undefined : s.game} aria-label="What are we playing?">
       <div className={s.hTitle}>What are we playing?</div>
       <GameSwitch on={gameChat} />
-      <BasicTextField ref={gameRef} value={game} placeholder="Game name (e.g. Helldivers 2)" onChange={(e) => setGame(e.target.value)} onAccepted={() => codeRef.current?.focus()} aria-label="Game name" />
+      <TextField ref={gameRef} value={game} placeholder="Game name (e.g. Helldivers 2)" onChange={(e) => setGame(e.target.value)} onAccepted={() => codeRef.current?.focus()} aria-label="Game name" />
       <div className={s.dimText}>Join / lobby code (optional)</div>
       <div className={s.codeRow}>
-        <BasicTextField ref={codeRef} value={code} placeholder="Paste a join code" onChange={(e) => setCode(e.target.value)} onAccepted={submit} aria-label="Join code" style={{ flex: 1 }} />
-        <BasicButton text="Set" disabled={!game.trim()} onClick={submit} />
+        <TextField ref={codeRef} value={code} placeholder="Paste a join code" onChange={(e) => setCode(e.target.value)} onAccepted={submit} aria-label="Join code" style={{ flex: 1 }} />
+        <Button text="Set" disabled={!game.trim()} onClick={submit} />
       </div>
       {shared && (
         <div className={s.sharedCard}>

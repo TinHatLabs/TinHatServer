@@ -40,6 +40,37 @@ export const UNFOCUSED_SAVER_PREF = "call-unfocused-saver";
 export function unfocusedSaverOn(raw: string | null | undefined): boolean {
   return raw === "1" || raw === "true";
 }
+// ---- following the OS (12.3, UI audit ws11): Reduce motion and High contrast -----------------------------------------
+
+/** Settings → Appearance → "Reduce motion" — the pref key (the 10.1 switch's key, kept). */
+export const REDUCE_MOTION_PREF = "reduce-motion";
+/** Settings → Appearance → "High contrast" — the pref key. */
+export const HIGH_CONTRAST_PREF = "high-contrast";
+/** A setting that follows the OS unless the person chose: Follow the system (default) · On · Off. */
+export type FollowPref = "system" | "on" | "off";
+/** From the stored value: "1" / "true" (or a stored boolean true) = on, "never" = off even when the OS asks, anything
+ *  else = system — absent, "", and "0": before 12.3 Reduce motion was a switch whose off ("0") meant "follow the OS". */
+export function parseFollowPref(raw: unknown): FollowPref {
+  if (raw === "1" || raw === "true" || raw === true) return "on";
+  if (raw === "never") return "off";
+  return "system";
+}
+/** What Settings stores: system "0", on "1", off "never" (an older app reads "never" as "follow the OS"). */
+export function followStored(p: FollowPref): string {
+  return p === "on" ? "1" : p === "off" ? "never" : "0";
+}
+/** The Settings menu's index: 0 Follow the system, 1 On, 2 Off. */
+export function followIndex(p: FollowPref): number {
+  return p === "on" ? 1 : p === "off" ? 2 : 0;
+}
+export function followFromIndex(i: number): FollowPref {
+  return i === 1 ? "on" : i === 2 ? "off" : "system";
+}
+/** Is it on: the person's choice, else what the OS asks for. */
+export function followOn(p: FollowPref, os: boolean): boolean {
+  return p === "on" ? true : p === "off" ? false : os;
+}
+
 /** The RENDER state: the window state every drawing rule acts on (the motion switch, GIFs, meters, timers, call video,
  *  previews, widget / stats refresh). The real state, except that a visible-but-unfocused window renders as focused
  *  unless the saver is on; hidden stays hidden either way (nothing of it is on screen). What depends on REAL focus —

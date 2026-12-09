@@ -27,3 +27,12 @@
 :global(html[data-icons="mono"]) .lit {
   background: var(--icon-ink) !important;
 }
+
+/* ---- forced colours (tools/forced-colors-sweep.mjs — do not edit by hand) ---- */
+@media (forced-colors: active) {
+  .layer {
+    forced-color-adjust: none;
+    background: CanvasText !important;
+  }
+}
+/* ---- end forced colours ---- */

@@ -17,7 +17,7 @@
   white-space: nowrap;
 }
 .glow:disabled {
-  opacity: 0.5;
+  opacity: var(--th-disabled-opacity);
 }
 .pill {
   position: absolute;
@@ -70,3 +70,20 @@
   position: absolute;
   inset: min(0px, calc(50% - 22px)) max(calc(0px - var(--th-hit-x, 0px)), min(0px, calc(50% - 22px)));
 }
+
+/* ---- forced colours (tools/forced-colors-sweep.mjs — do not edit by hand) ---- */
+@media (forced-colors: active) {
+  .pill {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+  .glow:focus-visible .pill,
+  .glow[data-force="focus"] .pill {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .glow:disabled .pill {
+    outline-color: GrayText;
+  }
+}
+/* ---- end forced colours ---- */

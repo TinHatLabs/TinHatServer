@@ -33,6 +33,8 @@ import { PinnedButton, PinnedPopover, usePinnedIds } from "./PinnedPopover";
 import { MicButton, VoicePill, VoiceRow } from "./voicenote/VoiceRecorder";
 import { leaveVoiceView } from "./voicenote/store";
 import { useVoiceDraft } from "./voicenote/wire";
+import { usePref } from "@/core/prefs";
+import { PREF_SPELL_CHECK, spellCheckOn } from "./lib/spellPref";
 import s from "./Composer.module.css";
 
 export interface ComposerHandle {
@@ -116,6 +118,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     };
   }, []);
   const field = useRef<HTMLTextAreaElement>(null);
+  // ws10b: the browser's own spell check, unless Settings → Appearance → Spelling turned it off (pref `spell-check`)
+  const spellOn = spellCheckOn(usePref(PREF_SPELL_CHECK, "1"));
   const fileInput = useRef<HTMLInputElement>(null);
   const emojiBtn = useRef<HTMLButtonElement>(null);
   const gifBtn = useRef<HTMLButtonElement>(null);
@@ -638,7 +642,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             rows={1}
             value={text}
             aria-label={placeholder}
-            spellCheck
+            spellCheck={spellOn}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             onChange={(e) => {
@@ -782,7 +786,7 @@ function StagedItem({ f, onRemove }: { f: StagedFile; onRemove: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   // QOL A08.7: the size too (the desktop's staged chip)
   const size = fmtSize(f.file.size);
-  useTip(ref, size ? `${f.file.name} · ${size}` : f.file.name, { delay: 500 });
+  useTip(ref, size ? `${f.file.name} · ${size}` : f.file.name);
   return (
     <div ref={ref} className={cx(s.stItem, f.isImage ? s.stImage : s.stFile)}>
       {f.isImage ? (

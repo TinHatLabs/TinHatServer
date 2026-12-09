@@ -258,7 +258,7 @@
 }
 .dialBtn:disabled {
   cursor: default;
-  opacity: 0.5;
+  opacity: var(--th-disabled-opacity);
 }
 .dialOn,
 .dialOn:disabled {
@@ -328,7 +328,7 @@
   gap: 10px;
   flex-wrap: wrap;
   padding: 8px 10px;
-  border-radius: var(--th-radius-md);
+  border-radius: var(--th-radius);
   background: var(--g-shade-soft);
 }
 .auditHead {
@@ -356,7 +356,7 @@
   align-items: center;
   gap: 2px;
   padding: 6px 4px;
-  border-radius: var(--th-radius-md);
+  border-radius: var(--th-radius);
   background: var(--th-surface-raised);
   border: 1px solid var(--th-border-subtle);
   min-height: 58px;
@@ -407,7 +407,7 @@
   flex-direction: column;
   gap: 4px;
   padding: 8px 10px;
-  border-radius: var(--th-radius-md);
+  border-radius: var(--th-radius);
   background: var(--th-surface-raised);
   border: 1px solid var(--th-border-strong);
   text-align: left;
@@ -535,7 +535,7 @@
   cursor: pointer;
 }
 .mute:disabled {
-  opacity: 0.45;
+  opacity: var(--th-disabled-opacity);
   cursor: default;
 }
 .muteArmed {
@@ -558,7 +558,7 @@
   min-width: 0;
   height: 30px;
   padding: 0 10px;
-  border-radius: var(--th-radius-md);
+  border-radius: var(--th-radius);
   border: 1px solid var(--th-border-strong);
   background: var(--th-surface-sunken);
   color: var(--th-text-primary);
@@ -709,7 +709,7 @@
   cursor: pointer;
 }
 .segBtn:disabled {
-  opacity: 0.4;
+  opacity: var(--th-disabled-opacity);
   cursor: default;
 }
 .segOn {
@@ -734,7 +734,7 @@
   cursor: pointer;
 }
 .stepBtn:disabled {
-  opacity: 0.4;
+  opacity: var(--th-disabled-opacity);
   cursor: default;
 }
 .startBtn {
@@ -752,7 +752,7 @@
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
-  border-radius: var(--th-radius-md);
+  border-radius: var(--th-radius);
   background: var(--th-surface-raised);
   border: 1px solid var(--th-border-subtle);
 }
@@ -868,7 +868,7 @@
 }
 .whisperAlone {
   padding: 6px 10px;
-  border-radius: var(--th-radius-md);
+  border-radius: var(--th-radius);
   border: 1px solid var(--th-banner-warning-border);
   background: var(--th-banner-warning-bg);
   color: var(--th-text-primary);

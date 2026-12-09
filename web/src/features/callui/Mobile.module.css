@@ -94,7 +94,21 @@
   background: var(--th-call-conn-banner-bad-bg);
   border-color: var(--th-call-conn-banner-bad-border);
 }
+/* (mic-less-join) title + the failure's reason (the desktop ConnBanner's two lines; not clamped on a phone) */
+.connCol {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.connReason {
+  font-weight: 400;
+  font-size: var(--th-font-size-small);
+  line-height: var(--th-line-small);
+  color: var(--th-call-conn-banner-reason-fg);
+}
 .bannerBtn {
+  flex: none;
   margin-left: auto;
   min-height: 40px;
   padding: 0 14px;

@@ -112,3 +112,12 @@
 :root[data-touch] .dangerBtn {
   min-height: 44px;
 }
+
+/* ---- forced colours (tools/forced-colors-sweep.mjs — do not edit by hand) ---- */
+@media (forced-colors: active) {
+  .dialog {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+/* ---- end forced colours ---- */

@@ -181,3 +181,12 @@
 .replaceActions .link {
   width: auto;
 }
+
+/* ---- forced colours (tools/forced-colors-sweep.mjs — do not edit by hand) ---- */
+@media (forced-colors: active) {
+  .card {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+/* ---- end forced colours ---- */

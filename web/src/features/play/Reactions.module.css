@@ -55,7 +55,7 @@
   border-color: var(--th-accent-bright);
 }
 .rx:disabled {
-  opacity: 0.4;
+  opacity: var(--th-disabled-opacity);
   cursor: default;
 }
 .rx:focus-visible {

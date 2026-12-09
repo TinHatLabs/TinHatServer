@@ -44,6 +44,8 @@
      call.slider.thumb(.border) restyle the Slider through its own variables (tools/modular/lib.mjs SUBTREE_OVERRIDES). */
   --th-slider-handle-bg: var(--th-call-slider-thumb);
   --th-slider-handle-border: var(--th-call-slider-thumb-border);
+  /* ui/ws07-controls: the call handle keeps its own ring on hover, as ThSlider callHandle does */
+  --slider-hover-ring: var(--th-call-slider-thumb-border);
 }
 .volPct {
   width: 38px;

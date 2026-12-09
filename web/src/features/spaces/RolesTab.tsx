@@ -479,7 +479,6 @@ function PermRow({
     honour
       ? "Honour system: Tin Hat hides or blocks this, but a modified client could ignore it."
       : "Server-enforced: your server refuses it — a modified client can't get around it.",
-    { delay: 300 },
   );
   useTip(box, editable ? "" : "You can't edit a role ranked at or above yours.");
   return (

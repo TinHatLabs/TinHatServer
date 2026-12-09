@@ -310,7 +310,7 @@
   flex: none;
   width: 20px;
   height: 20px;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
 }
 
 /* ---- compact rows ---- */

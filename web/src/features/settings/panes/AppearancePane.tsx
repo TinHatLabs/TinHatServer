@@ -3,13 +3,16 @@
 // gallery page). Theme keeps its gallery full width in its section (no card); every other section is a card of rows.
 import { useState } from "react";
 import { setPref, usePref } from "@/core/prefs";
+import { PREF_SPELL_CHECK, spellCheckOn } from "@/features/chat/lib/spellPref";
 import { DENSITIES } from "@/theme/look";
 import { PREF_DENSITY, PREF_TEXT_SIZE, TEXT_SIZES, densityLabel, parseDensity, readPersonal } from "@/theme/personal";
 import { useForm } from "@/actions/layoutStore";
 import { useFormFactor } from "@/core/device";
 import { PREF_FOLLOW_OS, followsOs, osFollowEligible, useOsTextPercent } from "@/ui/textSize";
 import { useIsMobile } from "@/ui/formFactor";
-import { UNFOCUSED_SAVER_PREF, unfocusedSaverOn } from "@/core/lowgpu";
+import { HIGH_CONTRAST_PREF, REDUCE_MOTION_PREF, UNFOCUSED_SAVER_PREF, followFromIndex, followIndex, followStored, parseFollowPref, unfocusedSaverOn } from "@/core/lowgpu";
+import { useReducedMotion, osReducedMotion } from "@/ui/motion";
+import { useHighContrast } from "@/ui/contrast";
 import { PREF_BACKGROUNDS, PREF_EFFECTS, PREF_PAUSE_UNFOCUSED, pauseRow, prefOn } from "@/features/chat/ambience/core";
 import { AMBIENCE_WORDS as AW } from "@/features/chat/ambience/words";
 import { PromptDialog, TextField, showToast } from "@/ui";
@@ -135,6 +138,13 @@ export function AppearancePane() {
   );
 }
 
+// 12.3 (UI audit ws11): the two settings that follow the OS (core/lowgpu.ts FollowPref; the desktop's AppearancePane.qml)
+const FOLLOW = [
+  { id: "system", label: "Follow the system" },
+  { id: "on", label: "On" },
+  { id: "off", label: "Off" },
+];
+
 const LOOKS = [
   { id: "islands", label: "Islands" },
   { id: "flat", label: "Flat" },
@@ -235,8 +245,12 @@ function PersonalLookRows() {
 function OtherSections() {
   const style = usePref("layout-style", "islands");
   const nav = usePref("nav_mode", "persistent");
-  const reduce = usePref("reduce-motion", "0");
+  const reduce = parseFollowPref(usePref(REDUCE_MOTION_PREF, "0"));
+  const contrast = parseFollowPref(usePref(HIGH_CONTRAST_PREF, "0"));
+  const reducedNow = useReducedMotion(); // re-renders when the OS setting changes
+  const contrastNow = useHighContrast();
   const gifs = usePref("gif-autoplay", "1");
+  const spell = usePref(PREF_SPELL_CHECK, "1");
   const saver = usePref(UNFOCUSED_SAVER_PREF, "0");
   // chat backgrounds + particle effects (docs/AMBIENCE.md; the desktop's AppearancePane.qml has the same rows)
   const bgs = prefOn(usePref(PREF_BACKGROUNDS, ""), true);
@@ -278,13 +292,36 @@ function OtherSections() {
         />
       </Section>
 
+      {/* 12.3 (UI audit ws11): High contrast — follows the OS (prefers-contrast / forced colours) or On / Off by hand;
+          while on, the high-contrast built-in is painted over your theme (ui/contrast.ts) */}
+      <Section title="Contrast">
+        <ComboRow
+          id="appearance.high-contrast"
+          label="High contrast"
+          description={
+            contrastNow
+              ? "On: strong borders and the clearest text, black on white or white on black. Your theme comes back when it's off."
+              : "Strong borders and the clearest text, black on white or white on black. Follows your system's high contrast setting unless you choose here."
+          }
+          model={FOLLOW}
+          textRole="label"
+          currentIndex={followIndex(contrast)}
+          onActivated={(i) => setPref(HIGH_CONTRAST_PREF, followStored(followFromIndex(i)))}
+        />
+      </Section>
+
       <Section title="Motion">
-        <SwitchRow
+        <ComboRow
           id="appearance.reduce-motion"
           label="Reduce motion"
-          description="Slides and fades become instant, and the game reel jumps straight to its result."
-          checked={reduce === "1" || reduce === "true"}
-          onToggled={(on) => setPref("reduce-motion", on ? "1" : "0")}
+          description={
+            "Slides and fades become instant, and the game reel jumps straight to its result." +
+            (reduce === "system" ? (reducedNow && osReducedMotion() ? " Your system asks for less motion, so it's on now." : " Follows your system's setting unless you choose here.") : "")
+          }
+          model={FOLLOW}
+          textRole="label"
+          currentIndex={followIndex(reduce)}
+          onActivated={(i) => setPref(REDUCE_MOTION_PREF, followStored(followFromIndex(i)))}
         />
         {/* GPU.md §2.6 (both apps): the pref `gif-autoplay`, default on */}
         <SwitchRow
@@ -293,6 +330,19 @@ function OtherSections() {
           description="GIFs play up to three times, then rest on their first frame. Hover one to play it again."
           checked={gifs !== "0"}
           onToggled={(on) => setPref("gif-autoplay", on ? "1" : "0")}
+        />
+      </Section>
+
+      {/* ws10b (desktop docs/SPELLCHECK.md, both apps): the composer's spell check — the pref `spell-check`, default on.
+          The web checks in the browser's own languages with its own menu (docs/WEB-EXCEPTIONS.md); the desktop adds a
+          language row here. */}
+      <Section title="Spelling">
+        <SwitchRow
+          id="appearance.spell-check"
+          label="Check spelling as you type"
+          description="Your browser underlines misspelled words in the message box; right-click one for its suggestions. The languages are your browser's."
+          checked={spellCheckOn(spell)}
+          onToggled={(on) => setPref(PREF_SPELL_CHECK, on ? "1" : "0")}
         />
       </Section>
 

@@ -299,7 +299,7 @@ export function ParticipantVolumeMenu(p: ParticipantVolumeMenuProps) {
     return act("volumeFor")(id, c) !== 1 || act("mutedFor")(id, c);
   });
   const asideTipRef = useRef<HTMLDivElement>(null);
-  useTip(asideTipRef, cornerItem.startsWith("Pull") ? "Just you two (and whoever joins): everyone else drops to 10 % for you both, and nobody else hears your mics. Either of you leaves with the yellow button" : undefined, { delay: 600 });
+  useTip(asideTipRef, cornerItem.startsWith("Pull") ? "Just you two (and whoever joins): everyone else drops to 10 % for you both, and nobody else hears your mics. Either of you leaves with the yellow button" : undefined);
   const needId = () => {
     if (!identity) toast("They're not in the call", { timeoutMs: 3000 });
     return !!identity;

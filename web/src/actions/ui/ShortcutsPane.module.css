@@ -23,7 +23,7 @@
   align-items: center;
   height: 22px;
   padding: 0 7px;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   border: 1px solid var(--th-dialog-border);
   background: var(--th-surface-sunken);
   color: var(--th-dialog-fg);

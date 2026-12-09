@@ -32,6 +32,7 @@ import { cx } from "./hooks";
 import { holdTextSelection } from "./touchPress";
 import s from "./Menu.module.css";
 import { useFocusReturn } from "./focus";
+import { POPUP_IN, PopupExit, VEIL_IN } from "./popupMotion";
 
 export type MenuAnchor = HTMLElement | Rect | { x: number; y: number } | null | undefined;
 
@@ -88,6 +89,7 @@ export function Menu(p: MenuProps) {
 
 function DesktopMenu({ open, onClose, anchor, placement, offset, modal, width = 200, className, style, children, title, _parent, _subRect }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const dimRef = useRef<HTMLDivElement>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [openSub, setOpenSub] = useState<string | null>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
@@ -186,7 +188,7 @@ function DesktopMenu({ open, onClose, anchor, placement, offset, modal, width = 
 
   return (
     <OverlayPortal>
-      {modal && !_parent && <div className={s.dim} onPointerDown={(e) => e.preventDefault()} />}
+      {modal && !_parent && <div ref={dimRef} className={cx(s.dim, VEIL_IN)} onPointerDown={(e) => e.preventDefault()} />}
       <div
         ref={ref}
         role="menu"
@@ -195,7 +197,7 @@ function DesktopMenu({ open, onClose, anchor, placement, offset, modal, width = 
         aria-label={title || undefined}
         // the highlighted row is the one a screen reader reads (the menu keeps the focus; rows are not focused)
         aria-activedescendant={highlight ?? undefined}
-        className={cx(s.menu, className)}
+        className={cx(s.menu, POPUP_IN, className)}
         // D2: sized to the content with the Basic 200 px as the minimum (the rig's fixed 200 px clipped
         // "Tuck nav into corner (OLED)", "Record calls here (Memories)…" and the volume menu's rows)
         style={{ minWidth: width, width: "max-content", maxWidth: "calc(100vw - 8px)", left: pos?.x ?? 0, top: pos?.y ?? 0, visibility: pos ? "visible" : "hidden", ...style }}
@@ -204,6 +206,7 @@ function DesktopMenu({ open, onClose, anchor, placement, offset, modal, width = 
       >
         <Ctx.Provider value={ctx}>{children}</Ctx.Provider>
       </div>
+      <PopupExit box={ref} veil={dimRef} />
     </OverlayPortal>
   );
 }

@@ -9,7 +9,7 @@
 // of Rust's `read_call_party` 3 s poll — so the cue shows whether or not I'm in the party.
 import { useEffect, useRef, useState } from "react";
 import { peekClient, useRoomState } from "@/core/matrix";
-import { BasicToolButton, Icon, cx, useReducedMotion, useTip } from "@/ui";
+import { ToolButton, Icon, cx, useReducedMotion, useTip } from "@/ui";
 import { CallRoundButton } from "../shared/CallRoundButton";
 import { shortName } from "../shared/format";
 import { PLAYBACK_EVENT, WP_EVENT, nextQueueUrl, normParty, normPlayback, pause, play, playUrl, useWatchParty, type QueueItem } from "./engine";
@@ -97,7 +97,7 @@ function StripBody({ roomId, party, phone }: { roomId: string; party: CallParty;
   const myId = peekClient()?.getUserId() ?? "";
   const canControl = inParty && (!hostId || hostId === myId);
   const ref = useRef<HTMLDivElement>(null);
-  useTip(ref, stripTip(party.item), { delay: 400 });
+  useTip(ref, stripTip(party.item));
   const it = party.item;
   const title = it?.title || "Media Party";
   const by = it?.addedBy ? `queued by ${shortName(it.addedBy)}` : "";
@@ -112,7 +112,7 @@ function StripBody({ roomId, party, phone }: { roomId: string; party: CallParty;
         <span className={s.title}>{title}</span>
         {by && <span className={s.by}>{by}</span>}
       </span>
-      <BasicToolButton
+      <ToolButton
         iconName={party.playing ? "media-playback-pause" : "media-playback-start"}
         display="iconOnly"
         className={s.play}
@@ -126,7 +126,7 @@ function StripBody({ roomId, party, phone }: { roomId: string; party: CallParty;
         }}
       />
       {party.next && (
-        <BasicToolButton
+        <ToolButton
           iconName="media-skip-forward"
           display="iconOnly"
           className={s.play}

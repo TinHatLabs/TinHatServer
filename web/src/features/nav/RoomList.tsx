@@ -15,7 +15,7 @@ import { useRegistry } from "@/core/registry";
 import { useShortcut } from "@/core/shortcuts";
 import {
   Avatar,
-  BasicTextField,
+  TextField,
   BusyIndicator,
   Button,
   GlowButton,
@@ -239,7 +239,7 @@ export function RoomPanel({ currentRoomId, inDock, active = true, mobile, onPick
     { enabled: active && !mobile, whenTyping: true, action: "nav.roomList.filter" },
   );
   const filterWrap = useRef<HTMLSpanElement>(null);
-  useTip(filterWrap, query ? "" : "Ctrl+F", { delay: 700 });
+  useTip(filterWrap, query ? "" : "Ctrl+F");
 
   // A01.0 / P4 (Sunday QoL): phones have no start page beside the list — an account with no rooms at all gets the same
   // "No rooms yet" + New DM / New room here (the desktop layout shows it in the timeline island, Shell.tsx)
@@ -506,7 +506,7 @@ const RoomRowView = memo(function RoomRowView({ row, roving, hidden, first, sele
   const presView = pres ? viewOf(pres) : null;
   const presRoom = useRoomName(pres?.state === "call" ? pres.room : null);
   const rowRef = useRef<HTMLDivElement>(null);
-  useTip(rowRef, pres && presView ? `${row.name} · ${presView.label}${pres.state === "call" && presRoom ? ` · ${presRoom}` : ""}` : "", { delay: 600 });
+  useTip(rowRef, pres && presView ? `${row.name} · ${presView.label}${pres.state === "call" && presRoom ? ` · ${presRoom}` : ""}` : "");
   const click = () => {
     // the tap that ends a long-press must not also open the room
     if (lpFired.current) {
@@ -760,7 +760,7 @@ function ActivityEditor({ row }: { row: RoomRow }) {
   const prevCode = row.activity?.code ?? "";
   return (
     <div className={s.sub} onClick={(e) => e.stopPropagation()}>
-      <BasicTextField
+      <TextField
         ref={ref}
         className={s.editor}
         placeholder="What are you playing?"

@@ -7,7 +7,7 @@
   user-select: none;
 }
 .btn:disabled {
-  opacity: 0.5;
+  opacity: var(--th-disabled-opacity);
 }
 .wash {
   position: absolute;
@@ -108,3 +108,17 @@
   line-clamp: 2;
   overflow: hidden;
 }
+
+/* ---- forced colours (tools/forced-colors-sweep.mjs — do not edit by hand) ---- */
+@media (forced-colors: active) {
+  .hovered .ring {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+  .btn:focus-visible .focus,
+  .btn[data-force="focus"] .focus {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+/* ---- end forced colours ---- */

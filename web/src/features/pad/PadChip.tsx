@@ -11,7 +11,7 @@ import s from "./PadChip.module.css";
 function Chip({ device, mobile }: { device: string; mobile: boolean }) {
   const name = useDeviceName(device);
   const ref = useRef<HTMLSpanElement>(null);
-  useTip(ref, `${name} is controlling this call with Pad (sounds, mute, volumes). × disconnects it for this call.`, { delay: 300 });
+  useTip(ref, `${name} is controlling this call with Pad (sounds, mute, volumes). × disconnects it for this call.`);
   return (
     <span ref={ref} className={cx(s.chip, mobile && s.mobile)} data-testid="pad-chip" data-device={device}>
       <span aria-hidden>📱</span>
@@ -28,7 +28,7 @@ function Chip({ device, mobile }: { device: string; mobile: boolean }) {
 /** PAD-PHONE Step B: my phone holds this device's mic — "📱 <phone> has the mic · Take the mic back". */
 function TakeChip({ by, mobile }: { by: string; mobile: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
-  useTip(ref, `Your phone (${by}) is your microphone in this call, so this device's mic is muted. Take the mic back to talk from here.`, { delay: 300 });
+  useTip(ref, `Your phone (${by}) is your microphone in this call, so this device's mic is muted. Take the mic back to talk from here.`);
   return (
     <span ref={ref} className={cx(s.chip, mobile && s.mobile)} data-testid="pad-take-chip">
       <span aria-hidden>📱</span>

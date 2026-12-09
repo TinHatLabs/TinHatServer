@@ -30,9 +30,9 @@ import { useCall } from "@/features/calls";
 import { StatusChip, avatarDot, usePresence, viewOf } from "@/features/presence";
 import {
   Avatar,
-  BasicButton,
-  BasicTextField,
-  BasicToolButton,
+  Button,
+  TextField,
+  ToolButton,
   BusyIndicator,
   ComboBox,
   ConfirmDialog,
@@ -43,7 +43,6 @@ import {
   CheckMenuItem,
   ScrollArea,
   Separator,
-  ToolButton,
   senderColor,
   localpart,
   useTip,
@@ -329,14 +328,14 @@ function PanelBody({ roomId, mobile }: { roomId: string; mobile?: boolean }) {
   return (
     <div className={cx(s.column, mobile && s.mColumn)}>
       <div className={s.header}>
-        <BasicButton text="Info" checked={tab === 0} onClick={() => setRightPanelTab(0)} className={s.tabBtn} />
-        <BasicButton text={`Members${joinedCount > 0 ? ` · ${joinedCount}` : ""}`} checked={tab === 1} onClick={() => setRightPanelTab(1)} className={s.tabBtn} />
+        <Button text="Info" checked={tab === 0} onClick={() => setRightPanelTab(0)} className={s.tabBtn} />
+        <Button text={`Members${joinedCount > 0 ? ` · ${joinedCount}` : ""}`} checked={tab === 1} onClick={() => setRightPanelTab(1)} className={s.tabBtn} />
         {extraTabs.map((t) => (
-          <BasicButton key={t.id} text={t.title} checked={tab === t.id} onClick={() => setRightPanelTab(t.id)} className={s.tabBtn} />
+          <Button key={t.id} text={t.title} checked={tab === t.id} onClick={() => setRightPanelTab(t.id)} className={s.tabBtn} />
         ))}
         <span className={s.fill} />
         {tab === 0 && (perms.canChangeName || perms.canChangeTopic) && (
-          <BasicToolButton
+          <ToolButton
             iconName={editing ? "dialog-cancel-symbolic" : "document-edit-symbolic"}
             display="iconOnly"
             tip={editing ? "Cancel editing" : "Edit room info"}
@@ -413,15 +412,15 @@ function InfoPane({ roomId, editing, setEditing, perms }: { roomId: string; edit
       {editing && (
         <div className={s.editor}>
           {perms.canChangeName && <div className={s.smallBold}>Room name</div>}
-          {perms.canChangeName && <BasicTextField ref={nameRef} placeholder="Room name" value={nameText} onChange={(e) => setNameText(e.target.value)} onAccepted={save} />}
+          {perms.canChangeName && <TextField ref={nameRef} placeholder="Room name" value={nameText} onChange={(e) => setNameText(e.target.value)} onAccepted={save} />}
           {perms.canChangeTopic && <div className={s.smallBold}>Topic</div>}
           {perms.canChangeTopic && (
             <textarea ref={topicRef} className={s.basicArea} placeholder="Topic" value={topicText} onChange={(e) => setTopicText(e.target.value)} rows={3} />
           )}
           <div className={s.editorButtons}>
             <span className={s.fill} />
-            <BasicButton text="Cancel" onClick={() => setEditing(false)} />
-            <BasicButton text="Save" icon="dialog-ok-apply-symbolic" onClick={save} />
+            <Button text="Cancel" onClick={() => setEditing(false)} />
+            <Button text="Save" icon="dialog-ok-apply-symbolic" onClick={save} />
           </div>
         </div>
       )}
@@ -448,7 +447,7 @@ function InfoPane({ roomId, editing, setEditing, perms }: { roomId: string; edit
         </div>
       )}
       <div className={s.fieldRow}>
-        <BasicTextField
+        <TextField
           className={s.growField}
           placeholder="What are you playing?"
           value={game}
@@ -460,7 +459,7 @@ function InfoPane({ roomId, editing, setEditing, perms }: { roomId: string; edit
             setGame("");
           }}
         />
-        {activity && <BasicToolButton iconName="dialog-cancel-symbolic" display="iconOnly" tip="Clear now playing" onClick={() => void setActivity(roomId, "")} />}
+        {activity && <ToolButton iconName="dialog-cancel-symbolic" display="iconOnly" tip="Clear now playing" onClick={() => void setActivity(roomId, "")} />}
       </div>
     </ScrollArea>
   );
@@ -521,7 +520,7 @@ function MembersPane({ roomId, rows, perms, inSpace, spaceId }: { roomId: string
         <div className={s.statusBox}>
           <div className={s.smallBold}>Your status</div>
           <div className={s.fieldRow}>
-            <BasicTextField
+            <TextField
               className={s.growField}
               placeholder={myStatus || "Looking to play…"}
               value={statusText}
@@ -533,13 +532,13 @@ function MembersPane({ roomId, rows, perms, inSpace, spaceId }: { roomId: string
               }}
             />
             <ComboBox variant="basic" model={TTL} textRole="t" currentIndex={ttl} onActivated={(i) => setTtl(i)} className={s.ttl} aria-label="How long" />
-            {myStatus && <BasicToolButton iconName="dialog-cancel-symbolic" display="iconOnly" tip="Clear your status" onClick={() => void postStatus(roomId, "", 0)} />}
+            {myStatus && <ToolButton iconName="dialog-cancel-symbolic" display="iconOnly" tip="Clear your status" onClick={() => void postStatus(roomId, "", 0)} />}
           </div>
         </div>
       )}
       {perms.canInvite && (
         <div className={cx(s.fieldRow, s.inviteRow)}>
-          <BasicTextField
+          <TextField
             className={s.growField}
             placeholder="Invite by username or address…"
             value={invite}
@@ -551,7 +550,7 @@ function MembersPane({ roomId, rows, perms, inSpace, spaceId }: { roomId: string
               }
             }}
           />
-          <BasicToolButton
+          <ToolButton
             iconName="list-add-user"
             display="iconOnly"
             tip="Invite"
@@ -682,7 +681,7 @@ function MemberRowView({
 }) {
   const ink = useContentInk();
   const nameRef = useRef<HTMLSpanElement>(null);
-  useTip(nameRef, row.mxid, { delay: 500 });
+  useTip(nameRef, row.mxid);
   const lp = useLongPress((pt) => showMore && onMenu({ clientX: pt.x, clientY: pt.y } as RMouseEvent));
   // REACH §2.6 place 3: a dot on each member's avatar (the order is not changed); A4.5: a custom status
   // takes the row's secondary line as a chip
@@ -729,7 +728,7 @@ function MemberRowView({
       </span>
       {showBadge && <RoleBadge name={badgeName} color={badgeColor || roleColorWord(badgeName)} />}
       {showMore && (
-        <BasicToolButton
+        <ToolButton
           className={s.more}
           iconName="view-more-symbolic"
           display="iconOnly"

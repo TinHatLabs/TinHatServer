@@ -8,19 +8,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
     GS, KINDS, parseConfig, cleanLine, cleanName, parsePlayers, mergeTail, governance, planPower, readList, nextSchedule,
-    createGameServers,
+    createGameServers, scopeAccess,
 } from "../gameservers.mjs";
 import { createMatrixAuth } from "../reachcommon.mjs";
 import { call, bearer, clock } from "./helpers.mjs";
 
 const SPACE = "!space:example.org", TSPACE = "!testspace:example.org", ROOM = "!games:example.org", TROOM = "!testroom:example.org";
 const ADMIN = "@owner:example.org", MEMBER = "@member:example.org", OUTSIDER = "@stranger:example.org", TESTER = "@tester:example.org";
+// scopes (§9): COVE = a private room (the owner + PARTNER, who is NOT in the governing space); COVESPACE = its parent space
+const COVE = "!cove:example.org", COVESPACE = "!covespace:example.org", PARTNER = "@partner:example.org";
 const U = {
     valheim: "8e6c2f05-1a2b-4c3d-8e4f-5a6b7c8d9e01",
     pz: "6c3f9a02-2b3c-4d4e-9f50-6b7c8d9e0f12",
     abiotic: "a1c0de77-3c4d-4e5f-a061-7c8d9e0f1a23",
     palworld: "7d4a1b93-4d5e-4f60-b172-8d9e0f1a2b34",
     ftb: "e2b4c6d8-5e6f-4071-8283-9e0f1a2b3c45",
+    home: "3d3df201-c2ce-4048-8ee6-062a7922b6eb",
 };
 const id = (uuid) => uuid.slice(0, 8);
 
@@ -95,6 +98,7 @@ const LIST = {
         panelServer(U.palworld, "Palworld", { memory: 16384, cpu: 0, port: 8211, vars: { SERVER_PASSWORD: "pal-pw", ADMIN_PASSWORD: "rcon-secret" } }),
         panelServer(U.ftb, "FTB Skies 2", { memory: 10240, cpu: 600, port: 25565, vars: { API_KEY: "curseforge-key" } }),
         panelServer("5b2d7e40-6f70-4182-9394-0f1a2b3c4d56", "Satisfactory (not configured)", {}),
+        panelServer(U.home, "Enshrouded Home", { memory: 12288, cpu: 0, port: 15647 }),
     ],
 };
 
@@ -316,8 +320,10 @@ test("next_schedule_backup_or_restart", () => {
 
 // ── the handlers ──
 function scripted() {
-    const tokens = { tadmin: ADMIN, tmember: MEMBER, toutsider: OUTSIDER, ttester: TESTER };
+    const tokens = { tadmin: ADMIN, tmember: MEMBER, toutsider: OUTSIDER, ttester: TESTER, tpartner: PARTNER };
     const rooms = {
+        [COVE]: [member(ADMIN), member(PARTNER), member(MEMBER, "leave"), pl({ [ADMIN]: 100 })],
+        [COVESPACE]: [member(ADMIN), pl({ [ADMIN]: 100 })],
         [SPACE]: [member(ADMIN), member(MEMBER), role("everyone", 0, ["invite"]), role("admin", 100, ["manage_game_servers"]), assign(ADMIN, ["admin"])],
         [TSPACE]: [member(TESTER), role("everyone", 0, []), role("admin", 100, ["manage_game_servers"]), assign(TESTER, ["admin"])],
     };
@@ -782,6 +788,7 @@ test("plan_vectors_agree_with_the_server_rules", () => {
                 unavailable: typeof s.unavailable === "string" && s.unavailable ? s.unavailable : null,
                 memoryLimitMB: Number.isFinite(s.memory?.limitMB) && s.memory.limitMB >= 0 ? Math.floor(s.memory.limitMB + 0.5) : 0,
                 pending: s.pending && ["start", "stop", "restart"].includes(s.pending.action) ? { action: s.pending.action } : null,
+                scope: s.scope === undefined || s.scope === null ? null : {},   // §9: any scope = outside the pool
             });
         }
         const cap = Number.isInteger(c.status.cap) && c.status.cap >= 1 && c.status.cap <= 8 ? c.status.cap : 2;
@@ -899,4 +906,194 @@ test("a new config re-reads the key: an old key never goes to a new panel addres
         assert.ok(toB.length > 0, "the new panel was asked");
         assert.ok(toB.every(([, auth]) => auth === "Bearer pacc_newkey000000000000"), "only with the new key");
     } finally { g.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ── scopes (§9, 0.3.22): a server only one room / space sees ──────────────────────────────────────────────────────────
+const HOME = id(U.home);
+const SCOPED = (scope = { rooms: [COVE], announceRoom: COVE }, extra = {}) => ({
+    ...CONFIG,
+    servers: [...CONFIG.servers, { uuid: U.home, kind: "other", game: "Enshrouded", label: "Enshrouded Home", info: "Our world", joinPasswordText: null, scope, ...extra }],
+});
+const statusQ = (t, tok, query) => call(t.g.status, { headers: bearer(tok), query });
+const leaks = (body) => {
+    const text = JSON.stringify(body);
+    return ["Enshrouded", "15647", HOME, U.home.slice(0, 13), COVE, "Our world"].filter((x) => text.includes(x));
+};
+
+test("scope_config_validates", () => {
+    const ok = parseConfig(JSON.stringify(SCOPED({ rooms: [COVE, COVESPACE], manageLevel: 50, announceRoom: COVE })));
+    assert.deepEqual(ok.servers.at(-1).scope, { rooms: [COVE, COVESPACE], manageLevel: 50, announceRoom: COVE });
+    assert.deepEqual(parseConfig(JSON.stringify(SCOPED({ rooms: [COVE] }))).servers.at(-1).scope, { rooms: [COVE], manageLevel: 0, announceRoom: null }, "defaults: every member manages, no notices");
+    assert.equal(parseConfig(JSON.stringify(CONFIG)).servers[0].scope, null, "no scope = unscoped");
+    const bad = (scope, re) => assert.throws(() => parseConfig(JSON.stringify(SCOPED(scope))), re);
+    bad({ rooms: [] }, /scope\.rooms: 1\.\.8/);
+    bad({ rooms: COVE }, /scope\.rooms: 1\.\.8/);
+    bad({ rooms: Array.from({ length: 9 }, (_, i) => `!r${i}:example.org`) }, /scope\.rooms: 1\.\.8/);
+    bad({ rooms: ["#alias:example.org"] }, /scope\.rooms: room or space ids/);
+    bad({ rooms: [COVE, COVE] }, /listed twice/);
+    bad({ rooms: [COVE], manageLevel: 101 }, /manageLevel/);
+    bad({ rooms: [COVE], manageLevel: 1.5 }, /manageLevel/);
+    bad({ rooms: [COVE], announceRoom: ROOM }, /announceRoom: one of scope\.rooms/);
+    bad("cove", /scope\.rooms/);
+    // at most 16 different scope rooms in the file
+    const many = { ...CONFIG, servers: CONFIG.servers.map((x, i) => ({ ...x, scope: { rooms: [0, 1, 2, 3].map((k) => `!s${i}x${k}:example.org`) } })) };
+    assert.throws(() => parseConfig(JSON.stringify(many)), /at most 16/);
+});
+
+test("scope_access_is_joined_membership_and_the_power_level", () => {
+    const st = new Map([[COVE, [member(ADMIN), member(PARTNER), member(MEMBER, "leave"), pl({ [ADMIN]: 100 })]], [COVESPACE, [member(ADMIN)]], ["!gone:x", null]]);
+    const sc = (manageLevel, rooms = [COVE]) => ({ rooms, manageLevel, announceRoom: null });
+    assert.deepEqual(scopeAccess(st, sc(0), PARTNER), { member: true, rooms: [COVE], canManage: true });
+    assert.deepEqual(scopeAccess(st, sc(50), PARTNER), { member: true, rooms: [COVE], canManage: false });
+    assert.deepEqual(scopeAccess(st, sc(50), ADMIN), { member: true, rooms: [COVE], canManage: true });
+    assert.deepEqual(scopeAccess(st, sc(0), MEMBER), { member: false, rooms: [], canManage: false }, "left = not a member");
+    assert.deepEqual(scopeAccess(st, sc(0, [COVESPACE, COVE]), ADMIN).rooms, [COVESPACE, COVE], "the config's order");
+    assert.deepEqual(scopeAccess(st, sc(0, [COVESPACE]), PARTNER), { member: false, rooms: [], canManage: false }, "a space = its own joined members");
+    assert.deepEqual(scopeAccess(st, sc(0, ["!gone:x"]), ADMIN), { member: false, rooms: [], canManage: false }, "unreadable = not joined");
+});
+
+test("plan_power_keeps_a_scoped_server_out_of_the_cap_and_the_budget", () => {
+    const home = S(HOME, "Enshrouded Home", "offline", 12288, { scope: { rooms: [COVE] } });
+    const two = [S("8e6c2f05", "Valheim", "running", 8192), S("6c3f9a02", "PZ", "running", 14336), S("a1c0de77", "Abiotic", "offline", 6144)];
+    assert.deepEqual(plan([...two, home], HOME, "start"), { ok: true }, "two pool games + a full budget don't block it");
+    assert.equal(plan([...two, home], "a1c0de77", "start").code, "cap");
+    const homeUp = { ...home, state: "running" };
+    assert.deepEqual(plan([S("8e6c2f05", "Valheim", "running", 8192), homeUp, S("a1c0de77", "Abiotic", "offline", 6144)], "a1c0de77", "start"), { ok: true }, "a running scoped server takes no place in the cap");
+    assert.equal(plan([S("8e6c2f05", "V", "running", 30000), homeUp, S("a1c0de77", "A", "offline", 700)], "a1c0de77", "start").ok, true, "nor memory");
+    assert.equal(plan([...two, homeUp], HOME, "start").code, "already", "its own state rules still apply");
+    assert.equal(plan([...two, homeUp], HOME, "stop").ok, true);
+    assert.equal(plan([...two, { ...home, pending: { action: "start" } }], HOME, "start").code, "busy");
+    assert.deepEqual(plan([...two, home], HOME, "start", "8e6c2f05"), { ok: false, status: 400, code: "bad-request", error: "Only a shared game can be switched" });
+    assert.equal(plan([...two, homeUp], "a1c0de77", "start", HOME).code, "unknown", "a scoped server is never the first half of a switch");
+});
+
+test("scope_status_member_sees_it_others_get_nothing_old_clients_get_nothing", async () => {
+    const t = service({ [id(U.valheim)]: "running", [HOME]: "running" }, { config: SCOPED() });
+    try {
+        // the owner: in the governing space and in the cove
+        const own = (await statusQ(t, "tadmin", { scopes: "1" })).body;
+        assert.equal(own.member, true);
+        const h = own.servers.find((x) => x.id === HOME);
+        assert.ok(h, "the scope's member sees it");
+        assert.deepEqual([h.canManage, h.scope, h.name, h.join.address], [true, { rooms: [COVE], announceRoom: COVE }, "Enshrouded Home", "mine.example.org:15647"]);
+        assert.deepEqual(own.servers.filter((x) => x.id !== HOME).map((x) => [x.canManage, x.scope]), Array(5).fill([true, null]));
+        assert.deepEqual([own.running, own.memoryUsedMB], [1, 8192], "the pool's figures leave the scoped server out");
+        // the same owner on an app from before scopes: nothing scoped at all
+        const old = (await statusQ(t, "tadmin", {})).body;
+        assert.equal(old.servers.length, 5);
+        assert.deepEqual(leaks(old), []);
+        assert.ok(!("member" in old) && !("canManage" in old.servers[0]) && !("scope" in old.servers[0]), "today's shape");
+        // a governing member outside the cove: nothing, not even in the counts
+        for (const q of [{ scopes: "1" }, {}]) {
+            const b = (await statusQ(t, "tmember", q)).body;
+            assert.equal(b.servers.length, 5);
+            assert.deepEqual([b.running, b.memoryUsedMB], [1, 8192]);
+            assert.deepEqual(leaks(b), [], JSON.stringify(q));
+        }
+        // the partner: in the cove only
+        const p = await statusQ(t, "tpartner", { scopes: "1" });
+        assert.equal(p.statusCode, 200);
+        assert.deepEqual(p.body.servers.map((x) => x.id), [HOME]);
+        assert.deepEqual([p.body.member, p.body.space, p.body.announceRoom, p.body.canManage, p.body.running, p.body.memoryUsedMB, p.body.memoryBudgetMB, p.body.job],
+            [false, "", null, false, 0, 0, 0, null], "nothing about the governing space");
+        assert.equal(p.body.servers[0].canManage, true);
+        // without the flag, or for a stranger: exactly the stranger's 403
+        const stranger = await statusQ(t, "toutsider", { scopes: "1" });
+        const oldPartner = await statusQ(t, "tpartner", {});
+        for (const r of [stranger, oldPartner]) assert.deepEqual([r.statusCode, r.body], [403, { error: "Only members of this server's game space see its game servers", code: "not-member" }]);
+    } finally { t.cleanup(); }
+});
+
+test("scope_rooms_are_read_for_every_caller", async () => {
+    const t = service({}, { config: SCOPED({ rooms: [COVE, COVESPACE] }) });
+    try {
+        for (const tok of ["toutsider", "tmember", "tpartner"]) {
+            t.now.advance(GS.SPACE_TTL_MS + 1);
+            const before = t.calls.length;
+            await statusQ(t, tok, { scopes: "1" });
+            const reads = t.calls.slice(before).filter((c) => c.startsWith("/_synapse/admin/v1/rooms/")).map((c) => decodeURIComponent(c.split("/")[5])).sort();
+            assert.deepEqual(reads, [COVESPACE, COVE, SPACE].sort(), tok);
+        }
+    } finally { t.cleanup(); }
+});
+
+test("scope_power_members_start_stop_it_outside_the_cap_others_get_the_made_up_id_answer", async () => {
+    const t = service({ [id(U.valheim)]: "running", [id(U.pz)]: "running" }, { config: SCOPED() });
+    try {
+        const pw = () => t.panel.calls.filter((c) => c.startsWith("power"));
+        // a hidden id answers exactly like a made-up id, for every kind of outsider
+        for (const tok of ["toutsider", "tmember"]) {
+            const hidden = await t.power(tok, { server: HOME, action: "start" });
+            const madeUp = await t.power(tok, { server: "deadbeef", action: "start" });
+            assert.deepEqual([hidden.statusCode, hidden.body], [madeUp.statusCode, madeUp.body], tok);
+        }
+        assert.deepEqual(pw(), [], "nothing reached the panel");
+        // the partner (cove only, power level 0, manageLevel 0) starts it although two pool games run and the budget is full
+        const r = await t.power("tpartner", { server: HOME, action: "start" });
+        assert.deepEqual([r.statusCode, r.body.ok, r.body.entry.scope], [200, true, { rooms: [COVE], announceRoom: COVE }]);
+        assert.deepEqual(pw(), [`power ${HOME} start`]);
+        // the pool is untouched by it: a third pool game is still refused by the cap, and the refusal names only pool games
+        const cap = await t.power("tadmin", { server: id(U.abiotic), action: "start" });
+        assert.equal(cap.body.code, "cap");
+        assert.deepEqual(cap.body.running.sort(), [id(U.valheim), id(U.pz)].sort());
+        // a switch never involves it
+        const sw = await t.power("tadmin", { server: id(U.abiotic), action: "start", stopFirst: HOME });
+        assert.deepEqual([sw.statusCode, sw.body.code], [404, "unknown"]);
+        t.panel.states[HOME] = "running";
+        t.now.advance(GS.SNAP_TTL_MS + 1);
+        const sw2 = await t.power("tpartner", { server: HOME, action: "start", stopFirst: id(U.valheim) });
+        assert.deepEqual([sw2.statusCode, sw2.body.code], [400, "bad-request"]);
+        const stop = await t.power("tpartner", { server: HOME, action: "stop" });
+        assert.equal(stop.statusCode, 200);
+        assert.match(readFileSync(t.logFile, "utf8"), /power @partner:example.org start 3d3df201 -> 200 ok "Enshrouded Home"/);
+    } finally { t.cleanup(); }
+});
+
+test("scope_governing_admins_have_no_say_and_manage_level_applies", async () => {
+    // a server scoped to the parent space only: the owner is in it, the partner isn't; and one at manageLevel 50
+    const t = service({}, { config: SCOPED({ rooms: [COVE], manageLevel: 50, announceRoom: null }) });
+    try {
+        const r = await t.power("tpartner", { server: HOME, action: "start" });
+        assert.deepEqual([r.statusCode, r.body], [403, { error: "You can't start or stop this game server", code: "forbidden" }]);
+        assert.equal((await t.power("tadmin", { server: HOME, action: "start" })).statusCode, 200, "power level 100 in the cove");
+        const p = (await statusQ(t, "tpartner", { scopes: "1" })).body.servers[0];
+        assert.deepEqual([p.canManage, p.scope.announceRoom], [false, null]);
+    } finally { t.cleanup(); }
+    const t2 = service({}, { config: SCOPED({ rooms: ["!elsewhere:example.org"] }) });
+    try {
+        // the governing space's admin, not in the scope: the server doesn't exist for them
+        const hidden = await t2.power("tadmin", { server: HOME, action: "start" });
+        const madeUp = await t2.power("tadmin", { server: "deadbeef", action: "start" });
+        assert.deepEqual([hidden.statusCode, hidden.body], [madeUp.statusCode, madeUp.body]);
+        assert.deepEqual([hidden.statusCode, hidden.body.code], [404, "unknown"]);
+        assert.deepEqual(leaks((await statusQ(t2, "tadmin", { scopes: "1" })).body), []);
+    } finally { t2.cleanup(); }
+});
+
+test("scope_a_hidden_servers_trouble_never_shows_in_the_pools_answers", async () => {
+    const t = service({ [HOME]: new Error("down") }, { config: SCOPED({ rooms: ["!elsewhere:example.org"] }) });
+    try {
+        const r = await t.power("tadmin", { server: id(U.abiotic), action: "start" });
+        assert.equal(r.statusCode, 200, "its unknown state doesn't block the pool");
+        assert.deepEqual(leaks(r.body), []);
+    } finally { t.cleanup(); }
+    // missing from the panel: same
+    const cfg = SCOPED({ rooms: ["!elsewhere:example.org"] });
+    cfg.servers.at(-1).uuid = "0badc0de-0000-4000-8000-000000000000";
+    const t2 = service({}, { config: cfg });
+    try {
+        const r = await t2.power("tadmin", { server: id(U.abiotic), action: "start" });
+        assert.equal(r.statusCode, 200);
+        assert.equal(JSON.stringify(r.body).includes("Enshrouded"), false);
+    } finally { t2.cleanup(); }
+});
+
+test("scope_an_unreadable_scope_room_fails_closed_and_leaves_the_pool_alone", async () => {
+    const t = service({}, { config: SCOPED({ rooms: ["!unknownroom:example.org"] }) });
+    try {
+        const b = (await statusQ(t, "tadmin", { scopes: "1" })).body;
+        assert.equal(b.servers.length, 5);
+        assert.deepEqual(leaks(b), []);
+        assert.equal((await statusQ(t, "tpartner", { scopes: "1" })).statusCode, 403);
+    } finally { t.cleanup(); }
 });

@@ -288,9 +288,20 @@ export async function fetchEncryptedMedia(file: EncryptedFile, mimetype?: string
   return new Blob([plain], { type: blobType(mimetype) });
 }
 
+const encKey = (file: EncryptedFile | null | undefined, mimetype?: string) =>
+  file?.url && parseMxc(file.url) ? `enc|${file.url}|${file.hashes?.sha256 ?? ""}|${mimetype ?? ""}` : "";
+
+/** Imperative: a referenced object URL of a decrypted E2EE attachment (call release() when done; ui-audit ws09: the
+ *  lightbox's full picture when the bubble shows a thumbnail). */
+export function acquireEncryptedMedia(file: EncryptedFile, mimetype?: string): { promise: Promise<string>; release: () => void } {
+  const key = encKey(file, mimetype);
+  if (!key) return { promise: Promise.reject(new Error("not an encrypted file")), release: () => undefined };
+  return acquire(key, () => fetchEncryptedMedia(file, mimetype));
+}
+
 /** React: object URL of a decrypted E2EE attachment (cached like useMxcUrl), or undefined. */
 export function useEncryptedMedia(file: EncryptedFile | null | undefined, mimetype?: string): string | undefined {
-  const key = file?.url && parseMxc(file.url) ? `enc|${file.url}|${file.hashes?.sha256 ?? ""}|${mimetype ?? ""}` : "";
+  const key = encKey(file, mimetype);
   return useAcquired(key, key && file ? () => fetchEncryptedMedia(file, mimetype) : null, `encrypted media ${file?.url}`);
 }
 

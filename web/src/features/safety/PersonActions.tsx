@@ -3,7 +3,7 @@
 //   PersonButtons    a button row (the profile flyout and the profile card: a tap on a name or avatar — on a phone the
 //                    first place people look). 44 px targets on phones.
 // Nothing for myself. The desktop's Main.qml profileFlyout / RightPanel.qml menus carry the same two, in this order.
-import { BasicButton, MenuItem, cx, localpart, useIsMobile } from "@/ui";
+import { Button, MenuItem, cx, localpart, useIsMobile } from "@/ui";
 import { peekClient } from "@/core/matrix";
 import { WORDS } from "@/core/safety";
 import { applyIgnore } from "./SafetyHost";
@@ -51,8 +51,8 @@ export function PersonButtons({ mxid, roomId, name, onDone, className }: { mxid:
   if (!a.show) return null;
   return (
     <div className={cx(s.actions, className)} data-safety="person">
-      <BasicButton className={phone ? s.tap : undefined} text={a.ignored ? WORDS.unignore : WORDS.ignore} icon="dialog-cancel-symbolic" onClick={a.ignore} />
-      <BasicButton className={phone ? s.tap : undefined} text={WORDS.report} icon="dialog-warning" onClick={a.report} />
+      <Button className={phone ? s.tap : undefined} text={a.ignored ? WORDS.unignore : WORDS.ignore} icon="dialog-cancel-symbolic" onClick={a.ignore} />
+      <Button className={phone ? s.tap : undefined} text={WORDS.report} icon="dialog-warning" onClick={a.report} />
     </div>
   );
 }

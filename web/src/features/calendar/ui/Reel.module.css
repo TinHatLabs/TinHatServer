@@ -260,7 +260,7 @@ html[data-ff="mobile"] .rb {
 .art {
   display: block;
   overflow: hidden;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   background: var(--th-reel-cover-art-bg);
 }
 .art img {
@@ -339,7 +339,7 @@ html[data-ff="mobile"] .rb {
   right: 6px;
   bottom: 6px;
   z-index: 5;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   background: var(--th-reel-cover-explain-bg);
   color: var(--th-reel-cover-explain-fg);
   font-size: calc(11px * var(--th-text-scale, 1));
@@ -473,7 +473,7 @@ html[data-ff="mobile"] .rb {
   position: relative;
   height: 128px;
   flex: none;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   background: var(--th-reel-tier-art-bg);
   overflow: hidden;
 }
@@ -511,7 +511,7 @@ html[data-ff="mobile"] .rb {
   right: 0;
   top: 0;
   z-index: 5;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   background: var(--th-reel-tier-explain-bg);
   color: var(--th-reel-tier-explain-fg);
   font-size: calc(10px * var(--th-text-scale, 1));
@@ -646,7 +646,7 @@ html[data-ff="mobile"] .rb {
   width: 200px;
   height: 54px;
   box-sizing: border-box;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   background: var(--th-reel-search-hit-bg);
   border: 1px solid var(--th-reel-search-hit-border);
   padding: 6px;
@@ -704,7 +704,7 @@ html[data-ff="mobile"] .rb {
 .listRow {
   height: 34px;
   box-sizing: border-box;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   background: var(--th-reel-list-row-bg);
   border: 1px solid var(--th-reel-list-row-border);
   padding: 4px;
@@ -814,7 +814,7 @@ html[data-ff="mobile"] .rb {
   height: 28px;
   flex: none;
   box-sizing: border-box;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   background: var(--th-reel-spinbox-bg);
   border: 1px solid var(--th-reel-spinbox-border);
   display: flex;
@@ -836,7 +836,7 @@ html[data-ff="mobile"] .rb {
   padding: 0;
 }
 .spinBtn:disabled {
-  opacity: 0.4;
+  opacity: var(--th-disabled-opacity);
   cursor: default;
 }
 .spinVal {

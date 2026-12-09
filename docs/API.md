@@ -442,8 +442,12 @@ them within 5 s) and the well-known's `features.gameservers`; Remove deletes bot
 (`cap`, `memoryBudgetMB`, `hostCores`, `test`, a server's `steamAppId`/`emoji`/`label`/`calendar`) stay as a
 hand-written file had them. The key: best a panel user of its own with access to just those servers (Control:
 console, start, stop, restart; Startup: read) and a key allowed only from this server's address. Who may start and
-stop them is the space's "Manage game servers" role permission (no roles: power level 100). The file format is
-`docs/GAMESERVERS.md` in both app repositories; `tinhat logs api` shows what the module says.
+stop them is the space's "Manage game servers" role permission (no roles: power level 100). A server can instead be
+scoped to rooms / spaces by hand in the file (`"scope": {"rooms": [...], "manageLevel": 0, "announceRoom": ...}`, 0.3.23):
+only their joined members see it (apps that ask `/gameservers/status?scopes=1`; older apps never get it) and those at
+`manageLevel` or above start / stop it; it is outside the shared cap and memory budget, so lower `memoryBudgetMB` by its
+memory. The card keeps the field. The file format is `docs/GAMESERVERS.md` in both app repositories (§9 for scopes);
+`tinhat logs api` shows what the module says.
 
 ## For developers
 - `cd api/tinhat-api && npm ci && node --test test/*.test.mjs watch.test.mjs`. The service refuses to start without

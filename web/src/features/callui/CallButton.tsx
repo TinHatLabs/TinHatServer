@@ -56,8 +56,8 @@ export const CallButton = forwardRef<HTMLDivElement, CallButtonProps>(function C
   const [down, setDown] = useState(false);
   const [chevHov, setChevHov] = useState(false);
   const live = p.live !== false;
-  useTip(btn, p.tip, { delay: 400, placement: "above" });
-  useTip(chev, p.hasMenu && !p.menuOpen ? "Settings" : undefined, { delay: 400, placement: "above" });
+  useTip(btn, p.tip, { placement: "above" });
+  useTip(chev, p.hasMenu && !p.menuOpen ? "Settings" : undefined, { placement: "above" });
 
   // fill at rest / hovered / pressed + frame: each state is its own token (Main.qml's Qt.lighter/darker/rgba steps)
   const pick = (rest: ThemeColourId, hover: ThemeColourId, pressed: ThemeColourId) => cssVar(down ? pressed : hov ? hover : rest);

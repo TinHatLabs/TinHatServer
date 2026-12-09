@@ -26,6 +26,14 @@
 // config file the bot may not read (Project Zomboid) take it from this server's config (`joinPasswordText`). Nothing
 // else of the startup variables leaves this file.
 //
+// Scopes (0.3.23, docs/GAMESERVERS.md §9): a server with `scope: {rooms, manageLevel, announceRoom}` is seen only by
+// people joined to one of its rooms (a space = its own joined members), managed by those with power level ≥ manageLevel
+// in such a room (0 = every member; the governing space's roles have no say), and lives outside the shared cap and
+// memory budget. The filter is HERE: a caller outside the scope never gets it in a list, a count, a job, an error text
+// or a different power answer (a hidden id answers like a made-up one); every request reads every scope room, so the
+// timing doesn't depend on who asks. Clients that know scopes ask `/status?scopes=1`; older clients never get a scoped
+// entry (they would show it in the governing space's widget).
+//
 // Config: gameservers.json next to this file (mode 600: it can hold a join password), re-read when it changes (no
 // restart). Pelican key: pelican.key next to it (mode 600). No npm dependency; Node ≥ 22 (global WebSocket, fetch).
 import { readFileSync, statSync, appendFileSync } from "node:fs";
@@ -59,6 +67,8 @@ export const GS = Object.freeze({
     PANEL_TIMEOUT_MS: 8_000,
     PANEL_PER_MIN: 100,           // every panel call together (the panel allows the bot 120 a minute)
     POWER_FRESH_MS: 2_000,        // a power request plans on a snapshot at most this old (shared by concurrent requests)
+    SCOPE_ROOMS_MAX: 8,           // rooms in one server's scope
+    SCOPE_ROOMS_TOTAL: 16,        // different scope rooms in the whole file (every request reads each one)
 });
 
 /** Game kinds: the ONE startup variable that is the join password (null = none / not in the panel) and the console
@@ -118,6 +128,7 @@ export function parseConfig(text) {
     }
     if (!Array.isArray(c.servers) || c.servers.length === 0 || c.servers.length > 32) throw new Error("servers: 1..32 entries");
     const seen = new Set();
+    const scopeRooms = new Set();
     for (const [i, s] of c.servers.entries()) {
         const at = `servers[${i}]`;
         if (!isObj(s)) throw new Error(`${at}: an object`);
@@ -138,6 +149,23 @@ export function parseConfig(text) {
         if (s.label != null && (!label || !label.trim() || UNSAFE_TEXT.test(label))) throw new Error(`${at}.label: plain text, 1..64`);
         const emoji = s.emoji == null ? null : str(s.emoji, 16);
         if (s.emoji != null && (!emoji || UNSAFE_TEXT.test(emoji))) throw new Error(`${at}.emoji: plain text, ≤ 16`);
+        let scope = null;
+        if (s.scope != null) {
+            const sc = s.scope;
+            if (!isObj(sc) || !Array.isArray(sc.rooms) || sc.rooms.length === 0 || sc.rooms.length > GS.SCOPE_ROOMS_MAX) throw new Error(`${at}.scope.rooms: 1..${GS.SCOPE_ROOMS_MAX} room or space ids`);
+            const rooms = [];
+            for (const r of sc.rooms) {
+                if (typeof r !== "string" || !ROOM_RE.test(r)) throw new Error(`${at}.scope.rooms: room or space ids`);
+                if (rooms.includes(r)) throw new Error(`${at}.scope.rooms: ${r.slice(0, 1)}… listed twice`);
+                rooms.push(r);
+            }
+            const ml = sc.manageLevel ?? 0;
+            if (!Number.isInteger(ml) || ml < 0 || ml > 100) throw new Error(`${at}.scope.manageLevel: an integer 0..100`);
+            const ar = sc.announceRoom ?? null;
+            if (ar !== null && (typeof ar !== "string" || !rooms.includes(ar))) throw new Error(`${at}.scope.announceRoom: one of scope.rooms or null`);
+            scope = { rooms, manageLevel: ml, announceRoom: ar };
+            for (const r of rooms) scopeRooms.add(r);
+        }
         cfg.servers.push({
             uuid: s.uuid,
             kind: s.kind,
@@ -149,8 +177,10 @@ export function parseConfig(text) {
             calendar: s.calendar !== false,
             info,
             joinPasswordText: s.joinPasswordText ?? null,
+            scope,
         });
     }
+    if (scopeRooms.size > GS.SCOPE_ROOMS_TOTAL) throw new Error(`scope rooms: at most ${GS.SCOPE_ROOMS_TOTAL} different ones in the file`);
     if (c.test != null) {
         if (!Array.isArray(c.test) || c.test.length > 8) throw new Error("test: an array (≤ 8)");
         for (const [i, t] of c.test.entries()) {
@@ -341,6 +371,24 @@ export function governance(state, mxid) {
     return { member, canManage: (Number.isFinite(level) ? level : 0) >= GS.OWNER_RANK };
 }
 
+/** Where the caller stands with one server's scope: {member, rooms (the listed rooms they are joined to, in the config's
+ *  order), canManage}. `states` = room id -> the admin API's state events, or null (unknown / unreadable: not joined). */
+export function scopeAccess(states, scope, mxid) {
+    const rooms = [];
+    let canManage = false;
+    for (const r of scope.rooms) {
+        const state = states.get(r);
+        if (!Array.isArray(state)) continue;
+        if (!state.some((e) => e.type === "m.room.member" && e.state_key === mxid && e.content?.membership === "join")) continue;
+        rooms.push(r);
+        const pl = state.find((e) => e.type === "m.room.power_levels" && e.state_key === "")?.content || {};
+        const users = isObj(pl.users) ? pl.users : {};
+        const raw = Object.prototype.hasOwnProperty.call(users, mxid) ? Number(users[mxid]) : Number(pl.users_default ?? 0);
+        if ((Number.isFinite(raw) ? raw : 0) >= scope.manageLevel) canManage = true;
+    }
+    return { member: rooms.length > 0, rooms, canManage };
+}
+
 // ── the power rules ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 const gb = (mb) => {
@@ -349,15 +397,20 @@ const gb = (mb) => {
 };
 /** A server takes memory (and a place in the cap) unless it is offline with nothing queued for it. */
 const isActive = (s) => s.state !== "offline" || s.pending?.action === "start" || s.pending?.action === "restart";
+/** The shared pool (cap + memory budget) = the servers without a scope. */
+const inPool = (s) => s.scope == null;
 
 /**
  * May `action` run on `target` now? `servers` = the snapshot entries ({id, name, state, unavailable, memoryLimitMB,
- * pending}). {ok: true} or {ok: false, status, code, error, …}. Pure; the texts are what the clients show.
+ * pending, scope?}). {ok: true} or {ok: false, status, code, error, …}. Pure; the texts are what the clients show.
+ * A scoped target is judged on its own state only (outside the cap and the budget; never part of a switch); the cap
+ * and the memory count only the shared pool.
  */
 export function planPower({ servers, target, action, stopFirst = null, cap, budgetMB }) {
     const t = servers.find((s) => s.id === target);
     if (!t) return { ok: false, status: 404, code: "unknown", error: "No such game server" };
     if (stopFirst != null && action !== "start") return { ok: false, status: 400, code: "bad-request", error: "stopFirst goes with start only" };
+    if (stopFirst != null && !inPool(t)) return { ok: false, status: 400, code: "bad-request", error: "Only a shared game can be switched" };
     if (t.pending) return { ok: false, status: 409, code: "busy", error: `${t.name} is busy — try again in a moment` };
     if (action === "stop") {
         if (t.state === "offline") return { ok: false, status: 409, code: "already", error: `${t.name} isn't running` };
@@ -372,15 +425,16 @@ export function planPower({ servers, target, action, stopFirst = null, cap, budg
     // start
     if (t.unavailable) return { ok: false, status: 409, code: "unavailable", error: `${t.name} can't start right now (${t.unavailable})` };
     if (t.state !== "offline") return { ok: false, status: 409, code: "already", error: t.state === "stopping" ? `${t.name} is still stopping — try again in a moment` : `${t.name} is already running` };
+    if (!inPool(t)) return { ok: true };
     let first = null;
     if (stopFirst != null) {
-        first = servers.find((s) => s.id === stopFirst);
+        first = servers.find((s) => s.id === stopFirst && inPool(s));
         if (!first) return { ok: false, status: 404, code: "unknown", error: "No such game server" };
         if (first.id === t.id) return { ok: false, status: 400, code: "bad-request", error: "stopFirst must be another server" };
         if (first.pending) return { ok: false, status: 409, code: "busy", error: `${first.name} is busy — try again in a moment` };
         if (first.state === "offline") return { ok: false, status: 409, code: "not-running", error: `${first.name} isn't running` };
     }
-    const active = servers.filter((s) => s.id !== t.id && (!first || s.id !== first.id) && isActive(s));
+    const active = servers.filter((s) => inPool(s) && s.id !== t.id && (!first || s.id !== first.id) && isActive(s));
     if (active.length >= cap) {
         return {
             ok: false, status: 409, code: "cap",
@@ -690,7 +744,8 @@ export function createGameServers(deps) {
             const next = parseConfig(readFileSync(deps.configPath, "utf8"));
             const first = !cfg;
             adopt(next); cfgMtime = m;
-            record(`config ${first ? "loaded" : "reloaded"}: ${cfg.servers.length} servers, space ${cfg.space}, cap ${cfg.cap}, budget ${cfg.memoryBudgetMB} MB${cfg.test.length ? `, ${cfg.test.length} test override(s)` : ""}`);
+            const nScoped = cfg.servers.filter((x) => x.scope).length;
+            record(`config ${first ? "loaded" : "reloaded"}: ${cfg.servers.length} servers${nScoped ? ` (${nScoped} scoped)` : ""}, space ${cfg.space}, cap ${cfg.cap}, budget ${cfg.memoryBudgetMB} MB${cfg.test.length ? `, ${cfg.test.length} test override(s)` : ""}`);
         } catch (e) {
             if (m !== cfgMtime) { cfgMtime = m; record(`config NOT ${cfg ? "reloaded" : "loaded"} (${e.message})${cfg ? " — keeping the previous one" : ""}`); }
             if (!cfg) throw e;
@@ -745,7 +800,7 @@ export function createGameServers(deps) {
                 throw e;
             } finally {
                 spaceInflight.delete(spaceId);
-                if (spaceCache.size > 32) spaceCache.delete(spaceCache.keys().next().value);
+                if (spaceCache.size > 64) spaceCache.delete(spaceCache.keys().next().value);
             }
         })();
         spaceInflight.set(spaceId, p);
@@ -758,6 +813,27 @@ export function createGameServers(deps) {
         const state = await spaceState(space);
         const g = state ? governance(state, mxid) : { member: false, canManage: false };
         return { ...g, space, announceRoom, test: !!t };
+    }
+    /** Every scope room's state (room id -> state | null), read for EVERY caller whatever they ask for, so a request's
+     *  timing never depends on whether a hidden server exists for them. A room that can't be read counts as one the
+     *  caller isn't joined to (fail closed; the governing part is unaffected). */
+    async function scopeStates(c) {
+        const ids = [...new Set(c.servers.flatMap((sc) => sc.scope?.rooms ?? []))];
+        const out = new Map();
+        await Promise.all(ids.map(async (r) => {
+            try { out.set(r, await spaceState(r)); } catch (e) {
+                out.set(r, null);
+                if (quietLog.hit(`scope:${r}`)) log(`[gameservers] scope room state failed (${e.message}) — its members don't see their server meanwhile`);
+            }
+        }));
+        return out;
+    }
+    /** uuid -> scopeAccess for every scoped server of `c`. */
+    async function accessOf(c, mxid) {
+        const states = await scopeStates(c);
+        const acc = new Map();
+        for (const sc of c.servers) if (sc.scope) acc.set(sc.uuid, scopeAccess(states, sc.scope, mxid));
+        return acc;
     }
 
     // ── the snapshot ──
@@ -810,7 +886,7 @@ export function createGameServers(deps) {
         const map = await list();
         const prev = new Map((snap?.servers || []).map((s) => [s.id, s]));
         let failures = 0, asked = 0;
-        const missing = c.servers.filter((sc) => !map.has(sc.uuid)).map((sc) => sc.label || sc.game);
+        const missing = c.servers.filter((sc) => !map.has(sc.uuid)).map((sc) => ({ uuid: sc.uuid, name: sc.label || sc.game, scoped: !!sc.scope }));
         const servers = await Promise.all(c.servers.map(async (sc) => {
             const p = map.get(sc.uuid);
             if (!p) return null;
@@ -853,6 +929,7 @@ export function createGameServers(deps) {
                 outside: sc.outside,
                 calendar: sc.calendar,
                 next: nextSchedule(sched, on, wallNow()),
+                scope: sc.scope,
             };
         }));
         if (asked > 0 && failures === asked) throw new Error("the panel answered for no server");
@@ -916,12 +993,24 @@ export function createGameServers(deps) {
 
     const entriesOf = (s) => s.servers.map((e) => ({ ...e, pending: pending.get(e.id) || null }));
 
-    /** What a caller sees (no panel secret ever; the join password is meant for every member). */
-    function view(s, who, c) {
+    /** May this caller see entry `e`? Unscoped: a governing member. Scoped: joined to one of its rooms AND the client
+     *  said it knows scopes (an older app would show it in the governing space's widget). */
+    const visible = (e, who, acc, scopes) => (e.scope ? scopes && !!acc.get(e.uuid)?.member : who.member);
+
+    /** What a caller sees (no panel secret ever; the join password is meant for every member of the server's audience).
+     *  `scopes` = the client knows scopes (adds `member`, per-server `canManage` and `scope`). The pool's figures (cap
+     *  use, memory, the switch job) count only unscoped servers and go to governing members only. */
+    function view(s, who, c, acc = new Map(), scopes = false) {
         const all = entriesOf(s);
-        const servers = all.map((e) => {
+        const pool = all.filter(inPool);
+        const servers = all.filter((e) => visible(e, who, acc, scopes)).map((e) => {
             const t = trackers.get(e.id);
             const p = e.pending;
+            const a = e.scope ? acc.get(e.uuid) : null;
+            const extra = !scopes ? {} : {
+                canManage: e.scope ? a.canManage : who.canManage,
+                scope: e.scope ? { rooms: a.rooms, announceRoom: e.scope.announceRoom && a.rooms.includes(e.scope.announceRoom) ? e.scope.announceRoom : null } : null,
+            };
             return {
                 id: e.id,
                 name: e.name,
@@ -940,22 +1029,25 @@ export function createGameServers(deps) {
                 calendar: e.calendar,
                 pending: p ? { action: p.action, by: p.by, since: p.sinceWall, queued: !!p.queued } : null,
                 next: e.next,
+                ...extra,
             };
         });
-        const active = all.filter(isActive);
+        const active = pool.filter(isActive);
+        const m = who.member;
         return {
             v: 1,
             at: s.at,
-            space: who.space,
-            announceRoom: who.announceRoom,
-            canManage: who.canManage,
+            ...(scopes ? { member: m } : {}),
+            space: m ? who.space : "",
+            announceRoom: m ? who.announceRoom : null,
+            canManage: m && who.canManage,
             cap: c.cap,
-            running: active.length,
-            memoryBudgetMB: c.memoryBudgetMB,
-            memoryUsedMB: active.reduce((a, e) => a + (e.memoryLimitMB > 0 ? e.memoryLimitMB : c.memoryBudgetMB), 0),
+            running: m ? active.length : 0,
+            memoryBudgetMB: m ? c.memoryBudgetMB : 0,
+            memoryUsedMB: m ? active.reduce((a, e) => a + (e.memoryLimitMB > 0 ? e.memoryLimitMB : c.memoryBudgetMB), 0) : 0,
             stale: !!s.stale,
             servers,
-            job: job && (!job.endedAt || now() - job.endedAt < GS.JOB_KEEP_MS)
+            job: m && job && (!job.endedAt || now() - job.endedAt < GS.JOB_KEEP_MS)
                 ? { from: job.from, to: job.to, by: job.by, since: job.sinceWall, step: job.step, ok: job.ok ?? null, error: job.error ?? null }
                 : null,
         };
@@ -986,12 +1078,14 @@ export function createGameServers(deps) {
         }
         if (!ready(res, who.user)) return;
         const c = config();
-        let g;
-        try { g = await whoIs(who.user, c); } catch (e) {
+        const scopes = req.query?.scopes === "1";
+        let g, acc;
+        try { [g, acc] = await Promise.all([whoIs(who.user, c), accessOf(c, who.user)]); } catch (e) {
             if (quietLog.hit(`m:${who.user}`)) log(`[gameservers] membership check failed: ${e.message}`);
             return res.status(502).json({ error: "Couldn't check that you're a member of this server's game space", code: "homeserver" });
         }
-        if (!g.member) return res.status(403).json({ error: "Only members of this server's game space see its game servers", code: "not-member" });
+        const inSomeScope = scopes && [...acc.values()].some((a) => a.member);
+        if (!g.member && !inSomeScope) return res.status(403).json({ error: "Only members of this server's game space see its game servers", code: "not-member" });
         lastWanted = now();
         let s;
         try { s = await snapshot(); } catch {
@@ -999,7 +1093,7 @@ export function createGameServers(deps) {
         }
         if (s.cfgV !== c.version || cfg !== c) return res.status(503).json({ error: "Game servers are reloading — try again in a moment", code: "reloading" });
         syncTrackers();
-        return res.json(view(s, g, c));
+        return res.json(view(s, g, c, acc, scopes));
     }
 
     async function power(req, res) {
@@ -1026,13 +1120,27 @@ export function createGameServers(deps) {
         // from here on every field is validated: safe to file
         const what = `${action} ${target}${stopFirst ? ` (stop ${stopFirst} first)` : ""}`;
         const line = (st, extra) => record(`power ${who.user} ${what} -> ${st}${extra ? ` ${extra}` : ""}`);
-        let g;
-        try { g = await whoIs(who.user, c0); } catch {
+        let g, acc;
+        try { [g, acc] = await Promise.all([whoIs(who.user, c0), accessOf(c0, who.user)]); } catch {
             line(502, "membership check failed");
             return res.status(502).json({ error: "Couldn't check that you're a member of this server's game space", code: "homeserver" });
         }
-        if (!g.member) { line(403, "not a member"); return res.status(403).json({ error: "Only members of this server's game space see its game servers", code: "not-member" }); }
-        if (!g.canManage) { line(403, "no manage_game_servers"); return res.status(403).json({ error: "You can't manage the game servers", code: "forbidden" }); }
+        // a scoped target takes the scoped path only for someone in its scope; everyone else goes down the pool's path,
+        // where scoped servers don't exist (a hidden id answers exactly like a made-up one). The id -> server map is the
+        // panel list (cached a minute), looked at for every request whatever it names.
+        let scoped = null;
+        if (c0.servers.some((sc) => sc.scope)) {
+            let map = null;
+            try { map = await list(); } catch { map = null; }
+            const sc = map ? c0.servers.find((x) => x.scope && map.get(x.uuid)?.id === target && acc.get(x.uuid)?.member) : null;
+            if (sc) scoped = { sc, access: acc.get(sc.uuid) };
+        }
+        if (scoped) {
+            if (!scoped.access.canManage) { line(403, "scoped: below the scope's manage level"); return res.status(403).json({ error: "You can't start or stop this game server", code: "forbidden" }); }
+        } else {
+            if (!g.member) { line(403, "not a member"); return res.status(403).json({ error: "Only members of this server's game space see its game servers", code: "not-member" }); }
+            if (!g.canManage) { line(403, "no manage_game_servers"); return res.status(403).json({ error: "You can't manage the game servers", code: "forbidden" }); }
+        }
         lastWanted = now();
         // plan + reserve under one lock: two starts can never both pass the cap / the memory check
         const decided = await serial(async () => {
@@ -1041,10 +1149,14 @@ export function createGameServers(deps) {
             if (s.stale) return { st: 502, why: "panel: stale snapshot", body: { error: "Can't reach the game panel", code: "panel" } };
             const c = config();
             if (c !== c0 || s.cfgV !== c.version) return { st: 503, why: "config reloaded mid-request", body: { error: "Game servers are reloading — try again in a moment", code: "reloading" } };
-            const entries = entriesOf(s);
+            // the pool's path sees the pool only; the scoped path sees the pool (for nothing: planPower leaves a scoped
+            // target out of the cap and the budget) plus its own server
+            const entries = entriesOf(s).filter((e) => inPool(e) || (scoped && e.uuid === scoped.sc.uuid));
             const name = (id) => entries.find((e) => e.id === id)?.name || id;
             if (action === "start") {
-                const unknown = entries.filter((e) => e.unknown).map((e) => e.name).concat(s.missing || []);
+                const unknown = scoped
+                    ? entries.filter((e) => e.uuid === scoped.sc.uuid && e.unknown).map((e) => e.name)
+                    : entries.filter((e) => e.unknown).map((e) => e.name).concat((s.missing || []).filter((x) => !x.scoped).map((x) => x.name));
                 if (unknown.length) return { st: 409, why: "refused: unknown state", body: { error: `Couldn't read ${unknown.join(", ")} right now — try again in a moment`, code: "panel" } };
             }
             const plan = planPower({ servers: entries, target, action, stopFirst, cap: c.cap, budgetMB: c.memoryBudgetMB });
@@ -1086,7 +1198,7 @@ export function createGameServers(deps) {
         }
         snapAt = -Infinity;
         line(200, `ok "${decided.name(target)}"`);
-        const entry = view(decided.s, g, c0).servers.find((e) => e.id === target) || null;
+        const entry = view(decided.s, g, c0, acc, true).servers.find((e) => e.id === target) || null;
         return res.json({ ok: true, action, server: target, entry });
     }
 
@@ -1119,8 +1231,8 @@ export function createGameServers(deps) {
             if (own(j.from)) pending.delete(j.from);
             j.step = "starting";
             const c = config();
-            const entries = entriesOf(s).map((e) => (e.id === j.to ? { ...e, pending: null } : e));
-            const unknown = entries.filter((e) => e.unknown).map((e) => e.name).concat(s.missing || []);
+            const entries = entriesOf(s).filter(inPool).map((e) => (e.id === j.to ? { ...e, pending: null } : e));
+            const unknown = entries.filter((e) => e.unknown).map((e) => e.name).concat((s.missing || []).filter((x) => !x.scoped).map((x) => x.name));
             if (unknown.length) return fail(`Couldn't read ${unknown.join(", ")} — ${name(j.to)} was not started`);
             const plan = planPower({ servers: entries, target: j.to, action: "start", cap: c.cap, budgetMB: c.memoryBudgetMB });
             if (!plan.ok) return fail(plan.error);

@@ -2,7 +2,8 @@
 // Hat server's /api/gameservers/status, running while something shows it (the widget, an Up next event whose game has a
 // server, a visible calendar card): `useGameServers()` subscribes. Cadence = the widget's registry refresh (focused 15 s,
 // unfocused 60 s — the RENDER window state, core/winstate.ts), 3 s while a power action is pending (≤ 3 min), nothing
-// while hidden (one refresh on show). A 403 (not a member of the governing space) rests the poller for 30 minutes.
+// while hidden (one refresh on show). A 403 (not a member of the governing space, nor of any scoped server's rooms) rests
+// the poller for 30 minutes. `?scopes=1` (§9): this app knows scoped servers (older apps never get them).
 // Power requests (POST /api/gameservers/power) go through `powerAction`, which also posts the announcement notice (§6).
 import { useEffect, useSyncExternalStore } from "react";
 import { apiFetch } from "@/core/api";
@@ -77,7 +78,7 @@ export async function refresh(): Promise<void> {
   if (restUntil > Date.now() && state.error === "not-member") return schedule();
   inflight = true;
   try {
-    const r = await apiFetch("/gameservers/status", { auth: true, timeoutMs: 12000 });
+    const r = await apiFetch("/gameservers/status?scopes=1", { auth: true, timeoutMs: 12000 });
     if (r.status === 403) {
       restUntil = Date.now() + NOT_MEMBER_REST_MS;
       set({ status: null, error: "not-member", loading: false });
@@ -157,9 +158,11 @@ function actorName(roomId: string): string {
   return m?.name || c?.getUser(me)?.displayName || local;
 }
 
-/** Post the announcement (§6) in the configured room when this account is joined there; failures are logged only. */
+/** Post the announcement (§6) in the configured room when this account is joined there; failures are logged only. A
+ *  scoped server's notice goes to its own room (§9: never to the governing space's room), or nowhere. */
 async function announce(st: GameStatus, action: PowerAction, id: string, firstId: string | null): Promise<void> {
-  const room = st.announceRoom;
+  const sv = st.servers.find((s) => s.id === id);
+  const room = sv?.scope ? sv.scope.announceRoom : st.announceRoom;
   const c = peekClient();
   if (!room || !c) return;
   if (c.getRoom(room)?.getMyMembership() !== "join") return;

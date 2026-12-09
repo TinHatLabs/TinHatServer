@@ -1,7 +1,8 @@
 // motion.ts — the motion switch of the low-GPU contract (contract GPU.md §1, the web half):
 //
-//   reduce motion  = the app's pref (Settings → Appearance → Reduce motion, native `reduce-motion`) OR the OS setting
-//                    (`prefers-reduced-motion: reduce`)                                → <html data-reduce-motion>
+//   reduce motion  = the app's pref (Settings → Appearance → Reduce motion, native `reduce-motion`: 12.3 Follow the
+//                    system · On · Off, core/lowgpu.ts FollowPref) over the OS setting (`prefers-reduced-motion:
+//                    reduce`, followed live)                                           → <html data-reduce-motion>
 //   animate        = the window's RENDER state is focused (core/winstate.ts — a visible-but-unfocused window renders as
 //                    focused unless Settings → Appearance → Performance → "Save GPU while Tin Hat isn't focused" is on,
 //                    10.8.1) AND NOT reduce motion                                    → <html data-animate>
@@ -20,14 +21,14 @@
 // (relative imports: themes.ts re-exports this module and the Node unit tests load themes.ts without the "@/" alias)
 import { useSyncExternalStore } from "react";
 import { auxWindows, installWinState, onWinState, winState } from "../core/winstate";
-import { animateFor, CARET_BLINK_MS, DUR, type DurStep } from "../core/lowgpu";
+import { animateFor, CARET_BLINK_MS, DUR, followOn, parseFollowPref, type DurStep, type FollowPref } from "../core/lowgpu";
 
 export { DUR, type DurStep } from "../core/lowgpu";
 export { animateFor, ringOn, ringHigh, RING_LIMIT_MS, RING_STEP_MS, RING_OPACITY } from "../core/lowgpu";
 
 // ---- the switch ----------------------------------------------------------------------------------------------------
 
-let prefReduced = false;
+let prefFollow: FollowPref = "system";
 let osReduced = false;
 let animating = false;
 const listeners = new Set<() => void>();
@@ -37,9 +38,14 @@ function hasDoc(): boolean {
   return typeof document !== "undefined";
 }
 
-/** Reduce motion is on: the app's pref OR the OS setting. */
+/** Reduce motion is on: the app's pref (On / Off), else the OS setting. */
 export function reducedMotion(): boolean {
-  return prefReduced || osReduced;
+  return followOn(prefFollow, osReduced);
+}
+
+/** The OS asks for reduced motion (`prefers-reduced-motion: reduce`, live). */
+export function osReducedMotion(): boolean {
+  return osReduced;
 }
 
 /** The motion switch: the RENDER state is focused AND NOT reduce motion. */
@@ -81,10 +87,10 @@ function update() {
   void changed;
 }
 
-/** The app's Reduce motion pref (main.tsx at boot, App.tsx on every change). The OS setting is added by
- *  installMotion(); reducedMotion() is the OR of both. */
-export function applyReducedMotion(on: boolean): void {
-  prefReduced = !!on;
+/** The app's Reduce motion pref, its stored value (main.tsx at boot, App.tsx on every change): "1" On, "never" Off,
+ *  anything else Follow the system (core/lowgpu.ts parseFollowPref). The OS setting comes from installMotion(). */
+export function applyReducedMotion(raw: unknown): void {
+  prefFollow = parseFollowPref(raw);
   update();
 }
 
@@ -93,7 +99,7 @@ function subscribe(cb: () => void): () => void {
   return () => void listeners.delete(cb);
 }
 
-/** React: reduce motion (pref OR OS). */
+/** React: reduce motion (the pref, else the OS). */
 export function useReducedMotion(): boolean {
   return useSyncExternalStore(subscribe, reducedMotion, reducedMotion);
 }

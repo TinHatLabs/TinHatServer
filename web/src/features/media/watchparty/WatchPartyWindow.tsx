@@ -23,7 +23,7 @@ import { getState, peekClient, sendMessage, useMember, useRoomStateEvents } from
 import { useAppWindow } from "@/app/WindowHost";
 import { getPref, setPref } from "@/core/prefs";
 import { openWindow, toast } from "@/core/bus";
-import { Avatar, BasicTextField, BusyIndicator, Button, EmptyState, GlowButton, Heading, Icon, ScrollArea, Slider, ToolButton, animate, cx, useIsMobile, useIsTouch } from "@/ui";
+import { Avatar, TextField, BusyIndicator, Button, EmptyState, GlowButton, Heading, Icon, ScrollArea, Slider, ToolButton, animate, cx, useIsMobile, useIsTouch } from "@/ui";
 import { shortName } from "../shared/format";
 import { useWindowLifetime } from "../shared/lifetime";
 import {
@@ -906,7 +906,7 @@ export function WatchPartyWindow({ roomId }: { roomId?: string }) {
 
               <div className={s.sep} />
               <div className={s.searchRow}>
-                <BasicTextField
+                <TextField
                   ref={search}
                   className={s.search}
                   placeholder={watchOn ? "Paste a link, or search YouTube…" : "Paste a link…"}

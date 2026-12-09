@@ -648,7 +648,7 @@ export function toggleListen(id: string) {
 
 function MarkIcon({ name, color, tip, children, onClick, testId }: { name: string; color: string; tip?: string; children?: React.ReactNode; onClick?: () => void; testId?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
-  useTip(ref, tip, { delay: 300 });
+  useTip(ref, tip);
   return (
     <span ref={ref} className={s.mark} style={{ cursor: onClick ? "pointer" : undefined }} onClick={onClick} data-testid={testId}>
       <Icon name={name} size={16} color={color} />
@@ -664,7 +664,6 @@ function EchoChip({ name, lag, room }: { name: string; lag: number; room: boolea
     room
       ? `${name}'s mic picks up your voice in the room — everyone else hears you twice (their app has been told)`
       : `You hear yourself through ${name}'s mic, about ${lag} ms later — their app has been told how to fix it`,
-    { delay: 300 },
   );
   return (
     <span ref={ref} className={s.echo}>
@@ -676,7 +675,7 @@ function EchoChip({ name, lag, room }: { name: string; lag: number; room: boolea
 function TileBtn(p: { right: number; tileW: number; icon: string; tip?: string; on?: boolean; opacity: number; chrome: boolean; onClick: (el: HTMLElement) => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const touch = useIsTouch();
-  useTip(ref, p.chrome ? p.tip : undefined, { delay: 400 });
+  useTip(ref, p.chrome ? p.tip : undefined);
   // Touch: 44 px targets (ARCHITECTURE mobile rules) on the same slots, spaced 48 px instead of 34;
   // a slot that no longer fits the tile is dropped instead of overlapping its neighbour.
   const right = touch ? 6 + Math.round((p.right - 6) / 34) * 48 : p.right;

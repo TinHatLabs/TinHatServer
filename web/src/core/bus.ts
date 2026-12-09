@@ -37,7 +37,8 @@ export interface BusEvents {
   /** Transient notice (Toast host in the shell). */
   toast: { message: string; kind?: "info" | "success" | "error"; timeoutMs?: number; action?: ToastAction };
   /** Lightbox over images/videos (chat agent). */
-  openLightbox: { roomId?: string; eventId?: string; items?: Array<{ src: string; mimetype?: string; name?: string }>; index?: number };
+  /** ui-audit ws09: `full` = the bubble showed a thumbnail; the lightbox acquires the full picture (and releases it on close) */
+  openLightbox: { roomId?: string; eventId?: string; items?: Array<{ src: string; mimetype?: string; name?: string; w?: number; h?: number; full?: () => { promise: Promise<string>; release: () => void } }>; index?: number };
   /** threads (docs/THREADS.md): open the room and its Threads panel on the thread whose root is eventId (chat). */
   openThread: { roomId: string; eventId: string; focus?: string };
   /** Right panel (room info / members …) toggles — spaces agent. */

@@ -134,7 +134,7 @@ label.label {
   min-width: 0;
 }
 .disabled .text {
-  opacity: 0.55;
+  opacity: var(--th-disabled-opacity);
 }
 /* the web Switch is the Basic one (56×28 indicator, 6 px padding): no padding inside a row */
 .switch {

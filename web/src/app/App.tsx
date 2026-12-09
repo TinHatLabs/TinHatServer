@@ -10,7 +10,7 @@
 // (<html data-ff data-touch>), the on-screen keyboard inset (--th-vv-bottom), tooltips, toasts.
 import { useEffect, useRef, useState } from "react";
 import { restoreSession, takeOverSession, useSession, type SessionInfo } from "@/core/matrix";
-import { onPrefChange, getPref } from "@/core/prefs";
+import { onPrefChange, getPrefRaw } from "@/core/prefs";
 import { iosKeyboardPath, keyboardInset, useFormFactor, useIsTouch } from "@/core/device";
 import { installShortcuts } from "@/core/shortcuts";
 import { applyReducedMotion, CrashProbe, GlowButton, LiveRegions, setFormFactorAttrs, ToastHost, TooltipHost } from "@/ui";
@@ -147,7 +147,7 @@ function scrollBoxOf(el: HTMLElement): HTMLElement | null {
 function useAppEnvironment() {
   useEffect(() => {
     // the theme follows its store (ui/themeStore.ts, booted in main.tsx): prefs, other tabs, the account-data sync
-    const motion = () => applyReducedMotion(getPref("reduce-motion", false));
+    const motion = () => applyReducedMotion(getPrefRaw("reduce-motion")); // 12.3: the raw value — "never" = Off
     motion();
     installShortcuts();
     const offs = [onPrefChange("reduce-motion", motion)];

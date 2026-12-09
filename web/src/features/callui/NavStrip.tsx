@@ -146,7 +146,7 @@ function PartRow({ p, rev, onMenu }: { p: CallPart; rev: number; onMenu: (a: { x
 
 function SrvGlyph({ by }: { by: string }) {
   const ref = useRef<HTMLSpanElement>(null);
-  useTip(ref, `Muted by ${by}`, { delay: 300 });
+  useTip(ref, `Muted by ${by}`);
   return (
     <span ref={ref} className={s.srv}>
       <Icon name="microphone-sensitivity-muted-symbolic" size={14} color="var(--th-rooms-caller-server-muted-icon)" />
@@ -159,7 +159,7 @@ function SrvGlyph({ by }: { by: string }) {
 
 function TipIcon({ name, color, tip }: { name: string; color: string; tip: string }) {
   const ref = useRef<HTMLSpanElement>(null);
-  useTip(ref, tip, { delay: 300 });
+  useTip(ref, tip);
   return (
     <span ref={ref} className={s.glyph}>
       <Icon name={name} size={14} color={color} />

@@ -147,7 +147,7 @@
   gap: 2px;
   max-width: 112px;
   padding: 3px 8px 4px;
-  border-radius: var(--th-radius-md);
+  border-radius: var(--th-radius);
   background: var(--th-surface-overlay);
   border: 1px solid var(--th-border-subtle);
   box-shadow: 0 2px 8px var(--g-shade-soft);

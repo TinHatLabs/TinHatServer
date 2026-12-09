@@ -22,8 +22,9 @@
 .th[data-force="hover"] {
   background: var(--th-combo-bg-hover);
 }
-.th:focus,
-.th:focus-within,
+/* keyboard focus only (the desktop ThComboBox: visualFocus); an open list (.open) keeps the look */
+.th:focus-visible:not([data-pointer]),
+.th:has(:focus-visible),
 .th.open,
 .th[data-force="focus"] {
   background: var(--th-combo-bg-focus);
@@ -216,3 +217,22 @@
   height: 44px;
   font-size: calc(16px * var(--th-text-scale, 1));
 }
+
+/* ---- forced colours (tools/forced-colors-sweep.mjs — do not edit by hand) ---- */
+@media (forced-colors: active) {
+  .th {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+  .th:focus-visible:not([data-pointer]),
+  .th:has(:focus-visible),
+  .th.open,
+  .th[data-force="focus"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .th.disabled {
+    outline-color: GrayText;
+  }
+}
+/* ---- end forced colours ---- */

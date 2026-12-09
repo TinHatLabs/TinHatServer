@@ -341,7 +341,7 @@
 .chip {
   flex: none;
   height: 18px;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -532,7 +532,7 @@
   background: var(--th-calendar-tool-bg-hover);
 }
 .squareTool:disabled {
-  opacity: 0.5;
+  opacity: var(--th-disabled-opacity);
 }
 .clearTool {
   width: 40px;
@@ -650,7 +650,7 @@
   background: var(--th-calendar-rsvp-bg-hover);
 }
 .rsvpBtn:disabled {
-  opacity: 0.5;
+  opacity: var(--th-disabled-opacity);
 }
 .whoFlow {
   display: flex;

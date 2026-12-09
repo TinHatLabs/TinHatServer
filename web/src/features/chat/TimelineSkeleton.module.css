@@ -1,0 +1,63 @@
+/* TimelineSkeleton (UI audit ws02) — the desktop's TimelineSkeleton.qml in px (gridUnit 18, smallSpacing 4,
+   largeSpacing 8): three rows of 64.8 px (gridUnit × 3.6) + 4 px above and below. */
+.skel {
+  flex: none;
+  box-sizing: border-box;
+  padding: 4px 0;
+  height: calc(3 * 64.8px + 8px);
+}
+/* breathing while a page loads: 1 → 0.45 → 1 over two veryLong steps (400 ms each); the motion switch stops it */
+.skel[data-loading] {
+  animation: skelBreathe calc(var(--th-dur-verylong) * 2) ease-in-out infinite;
+}
+@keyframes skelBreathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+.row {
+  position: relative;
+  height: 64.8px;
+}
+.avatar {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--th-bubble-image-loading-bg);
+}
+.name {
+  position: absolute;
+  left: 44px;
+  top: 6px;
+  width: 90px;
+  height: 9.9px;
+  border-radius: 4.95px;
+  background: var(--th-bubble-image-loading-bg);
+}
+.bubble {
+  position: absolute;
+  left: 44px;
+  top: 21.1px;
+  height: 35.7px;
+  box-sizing: border-box;
+  border-radius: 10.8px;
+  background: var(--th-bubble-other-bg);
+  border: 1px solid var(--th-bubble-other-border);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding-left: 8px;
+}
+.bar {
+  height: 9px;
+  border-radius: 4.5px;
+  background: var(--th-bubble-image-loading-bg);
+}

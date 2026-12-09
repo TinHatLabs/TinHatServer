@@ -44,7 +44,7 @@
   filter: brightness(1.12);
 }
 .hl:disabled {
-  opacity: 0.5;
+  opacity: var(--th-disabled-opacity);
 }
 .spinner {
   align-self: center;

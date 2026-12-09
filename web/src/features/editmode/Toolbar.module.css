@@ -70,7 +70,7 @@
   outline-offset: 1px;
 }
 .btn:disabled {
-  opacity: 0.4;
+  opacity: var(--th-disabled-opacity);
   cursor: default;
 }
 .iconOnly {

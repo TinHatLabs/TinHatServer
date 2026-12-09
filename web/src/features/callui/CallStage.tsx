@@ -384,7 +384,6 @@ function NoOutputChip() {
   useTip(
     ref,
     "No usable audio output was found when you joined (the system only offers a dummy output). Nothing can be heard until the sound device is back — check the system sound settings (Linux: wpctl status).",
-    { delay: 300 },
   );
   return (
     <span ref={ref} className={`${s.chip} ${s.chipWarn}`}>

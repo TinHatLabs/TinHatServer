@@ -28,6 +28,9 @@ import { ThreadsHeaderButton } from "./threads/HeaderButton";
 import { installThreadReceipts } from "./threads/receipts";
 import { openThreadPanel } from "./threads/open";
 import { THREADS_TAB } from "./threads/state";
+import { SearchPane } from "./search/SearchPane";
+import { SearchHeaderButton } from "./search/HeaderButton";
+import { SEARCH_TAB, openSearchPanel } from "./search/state";
 import { onSyncOk } from "@/core/matrix";
 import { resendAfterReconnect } from "./actions";
 import { CallHeaderButton, InfoHeaderButton } from "./RoomPage";
@@ -101,6 +104,23 @@ export const feature: FeatureModule = {
     // threads (docs/THREADS.md): the header's Threads button (before info) and the right panel's Threads tab
     r.roomHeaderActions.add({ id: "chat-threads", order: 85, component: ThreadsHeaderButton });
     r.rightPanelTabs.add({ id: THREADS_TAB, order: 10, title: "Threads", icon: "dialog-messages-symbolic", component: ThreadsPane });
+    // message search (docs/SEARCH.md): the header's Search button (after Threads) and the right panel's Search tab
+    r.roomHeaderActions.add({ id: "chat-search", order: 86, component: SearchHeaderButton });
+    r.rightPanelTabs.add({ id: SEARCH_TAB, order: 20, title: "Search", icon: "search", component: SearchPane });
+    r.shortcuts.add({
+      id: "chat-search",
+      action: "room.search",
+      order: 0,
+      keys: "Ctrl+Shift+F",
+      description: "Search messages",
+      whenTyping: true,
+      enabled: () => !!useChatStore.getState().mainRoom,
+      run: () => {
+        const room = useChatStore.getState().mainRoom;
+        if (!room) return false;
+        openSearchPanel(room);
+      },
+    });
     installThreadReceipts();
     r.overlays.add({ id: "chat-lightbox", order: 50, component: Lightbox });
     r.overlays.add({ id: "chat-link-confirm", order: 51, component: LinkConfirm });

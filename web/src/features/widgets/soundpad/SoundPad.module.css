@@ -59,7 +59,7 @@
 .pad:disabled,
 .chip:disabled {
   cursor: default;
-  opacity: 0.5;
+  opacity: var(--th-disabled-opacity);
 }
 .emoji {
   font-size: calc(20px * var(--th-text-scale, 1));
@@ -156,7 +156,7 @@
 }
 .linkBtn:disabled {
   cursor: default;
-  opacity: 0.5;
+  opacity: var(--th-disabled-opacity);
 }
 .linkBtn:hover:not(:disabled) {
   text-decoration: underline;

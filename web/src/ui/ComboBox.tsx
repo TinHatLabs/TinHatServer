@@ -118,10 +118,13 @@ export function ComboBox<T>({
       aria-label={aria["aria-label"]}
       tabIndex={editable || disabled ? -1 : 0}
       onKeyDown={onKey}
+      onBlur={(e) => delete (e.currentTarget as HTMLElement).dataset.pointer}
       onPointerDown={(e) => {
         if (disabled || e.button !== 0) return;
         if (editable && (e.target as HTMLElement).tagName === "INPUT") return;
         e.preventDefault();
+        // a pointer focus is not keyboard focus (the desktop's visualFocus): no ring until the box is left (onBlur)
+        (e.currentTarget as HTMLElement).dataset.pointer = "";
         (e.currentTarget as HTMLElement).focus();
         // touch / pen: open on the tap's click instead — opened on pointerdown, the phone bottom sheet
         // slid under the finger and the same tap's click picked whatever option landed there (ghost

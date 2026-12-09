@@ -36,6 +36,7 @@ import { BUILTINS } from "@/theme/engine";
 import { libraryNow, loadLibrary } from "@/ui/themeLibrary";
 import { afterStart } from "@/core/afterstart";
 import { currentTheme, subscribeTheme } from "@/ui/themes";
+import { onMotionChange, reducedMotion } from "@/ui/motion";
 import { getThemeState, subscribeThemeState } from "@/ui/themeStore";
 import { buttonIslands } from "@/actions/layoutStore";
 import { getRendered, subscribeRendered } from "@/features/editmode/layoutDoc";
@@ -49,7 +50,6 @@ const PREFS = [
   "overlay-enabled", "record-optout", "reduce-motion", "ui-call-collapsed", "call-tileview", "nav_mode", "call-input",
   "call-output", "call-camera", "ui-call-bar-pinned",
 ];
-const bool = (v: unknown) => v === true;
 
 /** The room on screen (the chat's main view; null on the home page). */
 export function currentRoomId(): string | null {
@@ -241,7 +241,7 @@ function prefsPart(): SnapshotPart {
       "prefs.logship": getPref("logship", "") === "1",
       "prefs.overlay": getPref("overlay-enabled", "0") === "1",
       "prefs.recordOptOut": getPref("record-optout", "0") === "1",
-      "prefs.reduceMotion": bool(getPref("reduce-motion", false)) || getPref("reduce-motion", "") === "1",
+      "prefs.reduceMotion": reducedMotion(), // 12.3: what is in effect (the setting, else the OS)
       "ui.selfPip": tv?._self?.mode !== "grid",
     },
   };
@@ -397,7 +397,7 @@ export function installProviders(): void {
   const prefSubs = PREFS.map((k) => (cb: () => void) => onPrefChange(k, cb));
   registerSnapshotProvider("calls", callPart, both([useCallStore.subscribe, useCallUi.subscribe, useSoundboard.subscribe, onFormFactorChange, onSoundboardOpenChange as never, ...prefSubs]));
   registerSnapshotProvider("nav", navPart, both([useNavStore.subscribe, useChatStore.subscribe, useCallStore.subscribe, useSessionStore.subscribe, useUpdate.subscribe, useRightPanelStore.subscribe, usePadDevices.subscribe, onNativeCall, onPadTargetsAging, onFormFactorChange, onRoomState, onFetchedPinDeleted, ...prefSubs]));
-  registerSnapshotProvider("prefs", prefsPart, both(prefSubs));
+  registerSnapshotProvider("prefs", prefsPart, both([...prefSubs, onMotionChange]));
   registerSnapshotProvider("presence", presencePart, both([usePresenceStore.subscribe, usePushStore.subscribe]));
   registerSnapshotProvider("calendar", calendarPart, both([useCal.subscribe, useGames.subscribe, useWatchParty.subscribe]));
   registerSnapshotProvider("themes", themePart, both([subscribeTheme, subscribeThemeState]));

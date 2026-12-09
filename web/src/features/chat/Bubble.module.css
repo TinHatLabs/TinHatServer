@@ -870,7 +870,7 @@
   left: 8px;
   bottom: 8px;
   padding: 3px 6px;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   background: var(--th-embed-chip-bg);
   color: var(--th-embed-overlay-fg);
   font-weight: 700;
@@ -1079,7 +1079,7 @@
   align-items: center;
   gap: 4px;
   padding: 3px 7px;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   background: var(--th-embed-chip-bg);
   color: var(--th-embed-overlay-fg);
   font-weight: 700;
@@ -1092,7 +1092,7 @@
   background: var(--th-embed-control-bg-hover);
 }
 .embedPartyBtn:disabled {
-  opacity: 0.5;
+  opacity: var(--th-disabled-opacity);
   cursor: default;
 }
 

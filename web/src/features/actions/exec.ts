@@ -8,7 +8,8 @@
 // context (Invocation.handler); they have no global handler.
 import { bus, openAbout, openBugReport, openShortcuts, openVerify, openWindow, openSettings, requestSignOut, toast } from "@/core/bus";
 import { getPref, getPrefRaw, setPref } from "@/core/prefs";
-import { UNFOCUSED_SAVER_PREF, unfocusedSaverOn } from "@/core/lowgpu";
+import { UNFOCUSED_SAVER_PREF, unfocusedSaverOn, followStored } from "@/core/lowgpu";
+import { osReducedMotion, reducedMotion } from "@/ui/motion";
 import { logout, peekClient } from "@/core/matrix";
 import { registries } from "@/core/registry";
 import { isRetiredAction } from "@/core/server";
@@ -50,6 +51,7 @@ import { libraryDoc } from "@/ui/themeLibrary";
 import { chooseTheme, getThemeState } from "@/ui/themeStore";
 import { copyText } from "@/features/nav/actions";
 import { currentRoomId } from "./providers";
+import { openSearchPanel } from "@/features/chat/search/state";
 import { nativeShareOn } from "@/features/native";
 import { pressPad } from "@/features/pad/Entry";
 import { targetsIn } from "@/features/pad/runtime";
@@ -92,7 +94,9 @@ export const HANDLERS: Record<string, Handler> = {
     if (on && typeof Notification !== "undefined" && Notification.permission === "default") void requestNotificationPermission();
   },
   "app.recordOptOut.toggle": () => flip("record-optout", "0"),
-  "app.reduceMotion.toggle": () => setPref("reduce-motion", !(getPref("reduce-motion", false) === true || getPref("reduce-motion", "") === "1")),
+  // 12.3: flips what is in effect — on → On; off → back to the OS when it doesn't ask for it, else Off (the desktop's
+  // AppCore.toggleReduceMotion)
+  "app.reduceMotion.toggle": () => setPref("reduce-motion", followStored(!reducedMotion() ? "on" : osReducedMotion() ? "off" : "system")),
   "app.rooms.refresh": () => refreshNav(),
   "app.settings.open": (ctx) => openSettings(param(ctx, "pane")),
   "app.shortcuts.open": () => openShortcuts(),
@@ -259,6 +263,10 @@ export const HANDLERS: Record<string, Handler> = {
   },
   "room.info.edit": () => openRightPanel("info"),
   "room.info.toggle": () => toggleRightPanel(),
+  "room.search": () => {
+    const room = currentRoomId();
+    if (room) openSearchPanel(room); // docs/SEARCH.md
+  },
   "room.invite": (ctx) => {
     const room = roomOf(ctx);
     if (room) openNavDialog({ kind: "invite", roomId: room, name: nameOf("room", room) });

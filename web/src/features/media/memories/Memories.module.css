@@ -757,7 +757,7 @@
    "Sync with call"); ui/Button's .basic has no disabled look of its own */
 .syncBtn:disabled {
   color: var(--th-memories-sync-fg-disabled);
-  opacity: 0.55;
+  opacity: var(--th-disabled-opacity);
   cursor: default;
 }
 

@@ -111,7 +111,7 @@
 .face {
   width: 20px;
   height: 20px;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   display: inline-grid;
   place-items: center;
   box-sizing: border-box;

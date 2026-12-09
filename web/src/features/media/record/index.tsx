@@ -12,7 +12,7 @@ import { pickFiles } from "@/core/filePick";
 import { recorderMxid, serverFeatureOn, useServerFeature } from "@/core/server";
 import { canSendState, CLIP_TYPE, ensureWritable, getClient, inviteWithoutHistory, peekClient, RECORD_TYPE, sendState, useRoomState } from "@/core/matrix";
 import type { Registries } from "@/core/registry";
-import { ConfirmDialog, PromptDialog, BasicTextField, Icon, ToolButton, useIsMobile } from "@/ui";
+import { ConfirmDialog, PromptDialog, TextField, Icon, ToolButton, useIsMobile } from "@/ui";
 import { getCall, isInCall, useCallAny, type AnyCall } from "../shared/call";
 import { withRetry } from "../shared/retry";
 import s from "./Record.module.css";
@@ -120,7 +120,7 @@ export function RecordDialogsHost() {
         standardButtons={[]}
         actions={[{ text: "Play", icon: "media-playback-start-symbolic", role: "accept", disabled: !url.trim(), onClick: startUrl }]}
       >
-        <BasicTextField
+        <TextField
           className={s.urlField}
           autoFocus
           value={url}

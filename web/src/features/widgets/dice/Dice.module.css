@@ -273,7 +273,7 @@
   color: var(--th-widget-dice-target-fg-checked);
 }
 .seg:disabled {
-  opacity: 0.45;
+  opacity: var(--th-disabled-opacity);
   cursor: default;
 }
 

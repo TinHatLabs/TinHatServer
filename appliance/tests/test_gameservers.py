@@ -59,6 +59,19 @@ class Build(unittest.TestCase):
                 gs.build({**BODY, **change}, {})
             self.assertIn(words, str(e.exception))
 
+    def test_keeps_and_checks_a_hand_written_scope(self):
+        scope = {"rooms": ["!cove:example.org"], "manageLevel": 0, "announceRoom": "!cove:example.org"}
+        hand = {**HAND, "servers": [{**HAND["servers"][0], "scope": scope}]}
+        got = gs.build(BODY, hand)
+        self.assertEqual(got["servers"][0]["scope"], scope)  # a card save keeps who sees it
+        self.assertNotIn("scope", got["servers"][1])
+        for sc in ({"rooms": []}, {"rooms": "!cove:example.org"}, {"rooms": ["#a:example.org"]},
+                   {"rooms": ["!a:example.org", "!a:example.org"]}, {"rooms": ["!a:example.org"], "manageLevel": 101},
+                   {"rooms": ["!a:example.org"], "manageLevel": True}, {"rooms": ["!a:example.org"], "announceRoom": "!b:example.org"},
+                   "cove"):
+            with self.assertRaises(gs.GameServersError, msg=sc):
+                gs.build(BODY, {**HAND, "servers": [{**HAND["servers"][0], "scope": sc}]})
+
     def test_kind_guess(self):
         for words, kind in ((("Valheim Vanilla",), "valheim"), (("x", "Project Zomboid"), "pz"), (("Skies", "Forge"), "minecraft"),
                             (("PaperMC",), "minecraft"), (("Terraria",), "other"), ((None, "", "ghcr.io/parkervcp/games:palworld"), "palworld")):

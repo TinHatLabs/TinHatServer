@@ -11,6 +11,7 @@ import { cx } from "./hooks";
 import s from "./Popover.module.css";
 import { focusInto, lastInputWasKeyboard, useFocusReturn } from "./focus";
 import { trapTab } from "./Dialog";
+import { POPUP_IN, PopupExit, VEIL_IN } from "./popupMotion";
 
 export interface PopoverProps {
   open: boolean;
@@ -75,6 +76,7 @@ function DesktopPopover({
   ...aria
 }: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const dimRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   usePopupStack(true, ref, {
     onEscape: closeOnEscape ? onClose : undefined,
@@ -109,18 +111,19 @@ function DesktopPopover({
   useFocusReturn(ref);
   return (
     <OverlayPortal>
-      {modal && <div className={s.dim} />}
+      {modal && <div ref={dimRef} className={cx(s.dim, VEIL_IN)} />}
       <div
         ref={ref}
         role={role}
         aria-label={aria["aria-label"]}
         tabIndex={-1}
         onKeyDown={(e) => trapTab(e, ref.current)}
-        className={cx(s.pop, !plain && s.basic, className)}
+        className={cx(s.pop, POPUP_IN, !plain && s.basic, className)}
         style={{ left: pos?.x ?? 0, top: pos?.y ?? 0, visibility: pos ? "visible" : "hidden", padding, ...style }}
       >
         {children}
       </div>
+      <PopupExit box={ref} veil={dimRef} />
     </OverlayPortal>
   );
 }

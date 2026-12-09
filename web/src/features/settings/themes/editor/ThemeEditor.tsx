@@ -4,7 +4,7 @@
 // overlays; everything else lives in editorStore.ts.
 import { useEffect, useRef, useState } from "react";
 import { isDirty } from "@/theme/editor";
-import { BasicToolButton, ConfirmDialog, Button, Icon, InlineMessage, Menu, MenuItem, MenuSeparator, PromptDialog, ScrollArea, TextField, useIsMobile, useMenu, useTip } from "@/ui";
+import { ToolButton, ConfirmDialog, Button, Icon, InlineMessage, Menu, MenuItem, MenuSeparator, PromptDialog, ScrollArea, TextField, useIsMobile, useMenu, useTip } from "@/ui";
 import { copyName } from "@/theme/editor";
 import { cancel, exportFile, redo, resetAll, save, undo, useEditor, workingDoc } from "./editorStore";
 import { SimpleMode } from "./Simple";
@@ -110,7 +110,7 @@ function EditorPanel() {
       )}
       <div className={s.modeRow} role="radiogroup" aria-label="Mode">
         {(["simple", "advanced"] as const).map((m) => (
-          <BasicToolButton
+          <ToolButton
             key={m}
             display="textOnly"
             text={m === "simple" ? "Simple" : "Advanced"}

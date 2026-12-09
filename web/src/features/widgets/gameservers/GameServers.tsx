@@ -4,15 +4,20 @@
 // the next calendar event for the game; admins (`manage_game_servers`, checked by the server on every request) start,
 // stop and restart servers, with the confirmations and the "Stop X and start Y" switch of §3.4–§3.5. S / collapsed = one
 // line; M = the running servers as cards + "Other games (n)" (collapsed); L = every server as a card.
+// §9 scoped servers: only in the context of their rooms (the selected space, its child rooms, the open room, the open
+// room's parent space), first and always as cards (offline too: Start is right there), with their own canManage; never
+// in "Start a game…", Other games or the header's "n of cap".
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "@/core/bus";
 import { useSession } from "@/core/matrix";
+import { useRoute } from "@/app/router";
+import { useNav } from "@/features/nav";
 import { Icon, Menu, MenuItem, cx } from "@/ui";
 import { CATALOG_BASE, artUrl, openCalendar } from "@/features/calendar";
 import { fmtClock, useClockMode } from "@/features/settings";
 import {
-  chipOf, cpuPm, cpuText, isUp, memPm, memText, nextEventFor, sizeText, summaryOf, uptimeText, whoLine,
-  type CalItem, type GameServer, type GameStatus,
+  chipOf, contextStatus, cpuPm, cpuText, inPool, isUp, memPm, memText, nextEventFor, poolRunning, sizeText, summaryOf, uptimeText, whoLine,
+  type CalItem, type GameServer, type GameStatus, type ScopeCtx,
 } from "@/widgets/gameservers";
 import { defineWidget, type PartProps, type WidgetCtx } from "../impl";
 import { CrossFade, useFreshIds } from "../motion";
@@ -26,6 +31,7 @@ export interface GsModel {
   /** an answer (or a definite error) is in */
   ready: boolean;
   error: GsError;
+  /** the status as THIS context shows it (§9 contextStatus) */
   status: GameStatus | null;
   /** calendar events of every joined space (the "Next:" line) and the clock they are read against */
   events: CalItem[];
@@ -34,13 +40,34 @@ export interface GsModel {
 
 // ---- the model ------------------------------------------------------------------------------------------------------
 
+/** §9: where the widget is — the selected space, its rooms, the open room and that room's parent space. */
+function useScopeCtx(): ScopeCtx {
+  const route = useRoute();
+  const t = route.name === "room" ? route.target : "";
+  const room = t.startsWith("!") ? t : "";
+  const space = useNav((st) => st.activeKey);
+  const roomsKey = useNav((st) => st.rooms.map((r) => r.id).join("\n"));
+  const parent = useNav((st) => (room ? (st.roomSpace.get(room) ?? "") : ""));
+  return useMemo(
+    // spaceRooms = the rooms of the list the rail shows (a space's, or Home's): on a phone the stack sits in that list
+    // with no room open, so a room-scoped server has to show where its room is listed
+    () => ({ space, room, spaceRooms: roomsKey.split("\n").filter(Boolean), roomSpaces: parent ? [parent] : [] }),
+    [space, room, roomsKey, parent],
+  );
+}
+
 function useModel(ctx: WidgetCtx): GsModel {
   void ctx;
   const gs = useGameServers(true); // the gallery's preview shows live data too
   const events = useCalendarItems();
+  const where = useScopeCtx();
   const now = useMemo(() => Date.now(), [gs.rev, events]); // eslint-disable-line react-hooks/exhaustive-deps
-  return useMemo(() => ({ ready: !gs.loading, error: gs.error, status: gs.status, events, now }), [gs.rev, gs.loading, gs.error, gs.status, events, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const status = useMemo(() => (gs.status ? contextStatus(gs.status, where) : null), [gs.status, where]);
+  return useMemo(() => ({ ready: !gs.loading, error: gs.error, status, events, now }), [gs.rev, gs.loading, gs.error, status, events, now]); // eslint-disable-line react-hooks/exhaustive-deps
 }
+
+/** §9: no shared servers for this account (not a member of the governing space) and no scoped one here. */
+const nothingHere = (st: GameStatus): boolean => !st.member && st.servers.length === 0;
 
 // ---- small parts ----------------------------------------------------------------------------------------------------
 
@@ -56,7 +83,7 @@ function Cover({ sv, small }: { sv: GameServer; small?: boolean }) {
 function StartPicker({ st, onPick, preview, children }: { st: GameStatus; onPick: (id: string) => void; preview: boolean; children: ReactNode }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const list = st.servers.filter((x) => x.state === "offline" && !x.pending && !x.unavailable);
+  const list = st.servers.filter((x) => inPool(x) && x.state === "offline" && !x.pending && !x.unavailable);
   return (
     <>
       <button
@@ -110,7 +137,7 @@ function Card({ sv, m, ctx, power, full }: { sv: GameServer; m: GsModel; ctx: Wi
           <span className={s.name} title={sv.game && sv.game !== sv.name ? `${sv.name} · ${sv.game}` : sv.name}>
             {sv.name}
           </span>
-          {st.canManage && (
+          {sv.canManage && (
             <span className={s.controls}>
               {sv.state === "offline" && !sv.pending ? (
                 <IconBtn icon="media-playback-start-symbolic" label={`Start ${sv.name}`} disabled={ctx.preview || busy || !!sv.unavailable} onClick={() => power.run("start", sv.id)} />
@@ -186,7 +213,7 @@ function OtherRow({ sv, st, ctx, power }: { sv: GameServer; st: GameStatus; ctx:
       </span>
       <span className={s.otherChip}>{chipOf(sv).text}</span>
       {!sv.outside && <LanChip />}
-      {st.canManage && (
+      {sv.canManage && (
         <IconBtn icon="media-playback-start-symbolic" label={`Start ${sv.name}`} disabled={ctx.preview || busy || !!sv.unavailable || sv.state !== "offline"} onClick={() => power.run("start", sv.id)} />
       )}
     </div>
@@ -201,10 +228,12 @@ function Body({ model: m, ctx }: PartProps<GsModel>) {
   const [openOthers, setOpenOthers] = useState(false);
   const me = useSession().userId ?? "";
   useJobToast(st, me, ctx.preview);
-  const up = st ? st.servers.filter(isUp) : [];
-  const fresh = useFreshIds(up.map((x) => x.id));
+  // §9: this context's scoped servers are always cards, first; the shared pool as before
+  const here = st ? st.servers.filter((x) => !inPool(x)) : [];
+  const up = st ? st.servers.filter((x) => inPool(x) && isUp(x)) : [];
+  const fresh = useFreshIds([...here, ...up].map((x) => x.id));
   if (!m.ready) return <div className={s.status}>Checking the game servers…</div>;
-  if (m.error === "not-member") return <div className={s.status}>Only for the members of its space</div>;
+  if (m.error === "not-member" || (st && nothingHere(st))) return <div className={s.status}>Only for the members of its space</div>;
   if (!st)
     return (
       <div className={s.status}>
@@ -215,11 +244,12 @@ function Body({ model: m, ctx }: PartProps<GsModel>) {
       </div>
     );
   const L = ctx.size === "L";
-  const cards = L ? [...up, ...st.servers.filter((x) => !isUp(x))] : up;
-  const others = L ? [] : st.servers.filter((x) => !isUp(x));
+  const restPool = st.servers.filter((x) => inPool(x) && !isUp(x));
+  const cards = L ? [...here, ...up, ...restPool] : [...here, ...up];
+  const others = L ? [] : restPool;
   return (
     <div className={s.body} data-mobile={ctx.mobile ? "" : undefined}>
-      {up.length === 0 && (
+      {up.length === 0 && here.length === 0 && (
         <div className={s.empty}>
           <Icon name="network-server-symbolic" size={20} color="var(--th-widget-muted-fg)" staticOnly />
           <span className={s.emptyText}>No game running</span>
@@ -279,14 +309,14 @@ function useJobToast(st: GameStatus | null, me: string, preview: boolean) {
 }
 
 function Summary({ model: m }: PartProps<GsModel>) {
-  const text = !m.ready ? "Checking…" : m.error === "not-member" ? "Only for the members of its space" : m.status ? summaryOf(m.status) : "Can't reach the game servers";
+  const text = !m.ready ? "Checking…" : m.error === "not-member" || (m.status && nothingHere(m.status)) ? "Only for the members of its space" : m.status ? summaryOf(m.status) : "Can't reach the game servers";
   return <span className={s.summary}>{text}</span>;
 }
 
 function HeaderExtra({ model: m }: PartProps<GsModel>) {
   const st = m.status;
-  const n = st ? st.servers.filter(isUp).length : 0;
-  if (!st || n === 0) return null;
+  const n = st ? poolRunning(st) : 0;
+  if (!st || !st.member || n === 0) return null;
   return (
     <span className={s.extra}>
       {n} of {st.cap} running
@@ -299,7 +329,8 @@ function HeaderExtra({ model: m }: PartProps<GsModel>) {
 const SRV = (id: string, name: string, game: string, app: number | null, emoji: string, limitMB: number, port: number, over: Partial<GameServer> = {}): GameServer => ({
   id, name, game, steamAppId: app, emoji, state: "offline", unavailable: null, uptimeMs: 0,
   cpu: { used: 0, limit: 300 }, memory: { usedMB: 0, limitMB }, players: null,
-  join: { address: `play.example.com:${port}`, password: "sample-pw" }, info: "", outside: false, calendar: true, pending: null, next: null, ...over,
+  join: { address: `play.example.com:${port}`, password: "sample-pw" }, info: "", outside: false, calendar: true, pending: null, next: null,
+  canManage: false, scope: null, ...over,
 });
 const VALHEIM_INFO = "Steam only · unlisted. Modded: install the same mods as the server (see the pinned message), or it refuses you.";
 function sampleServers(): GameServer[] {
@@ -316,14 +347,17 @@ const RUNNING = (sv: GameServer, players: GameServer["players"], used: number, m
   ...sv, state: "running", uptimeMs: 2 * 86_400_000 + 21 * 3_600_000 + 17 * 60_000, cpu: { used, limit: sv.cpu.limit }, memory: { usedMB: memMB, limitMB: sv.memory.limitMB }, players,
   next: { what: "backup", at: 0 },
 });
-function sample(opts: { admin?: boolean; up?: "valheim" | "two" | "none"; members?: boolean; loading?: boolean; error?: boolean } = {}): GsModel {
+function sample(opts: { admin?: boolean; up?: "valheim" | "two" | "none"; members?: boolean; loading?: boolean; error?: boolean; scoped?: "member" | "only" } = {}): GsModel {
   const now = Date.now();
-  const list = sampleServers();
+  const list = sampleServers().map((x) => ({ ...x, canManage: !!opts.admin }));
   if (opts.up !== "none") list[0] = RUNNING(list[0]!, { count: 3, names: ["Darrow", "Sable", "Wren"] }, 17.6, 2028);
   if (opts.up === "two") list[1] = RUNNING(list[1]!, { count: 1, names: ["Rowan"] }, 54.2, 6310);
   for (const x of list) if (x.next) x.next = { what: "backup", at: dayAt(now + 86_400_000, 4, 40) };
+  // §9: a server only one room sees (shown in that room's context, with its own start / stop)
+  if (opts.scoped) list.unshift(SRV("3d3df201", "Enshrouded Home", "Enshrouded", 1203220, "🏡", 12288, 15647, { canManage: true, scope: { rooms: ["!cove:sample.invalid"], announceRoom: null }, info: "Our own world — LAN only, no password.", join: { address: "play.example.com:15647", password: null } }));
+  if (opts.scoped === "only") list.splice(1);
   const st: GameStatus = {
-    at: now, space: "!sample:sample.invalid", announceRoom: null, canManage: !!opts.admin, cap: 2,
+    at: now, member: opts.scoped !== "only", space: "!sample:sample.invalid", announceRoom: null, canManage: !!opts.admin, cap: 2,
     running: list.filter(isUp).length, memoryBudgetMB: 30720, memoryUsedMB: list.filter(isUp).reduce((a, x) => a + x.memory.limitMB, 0),
     stale: false, servers: list, job: null,
   };
@@ -369,5 +403,7 @@ export const gameServers = defineWidget<GsModel>({
     "members-only": () => sample({ members: true }),
     loading: () => sample({ loading: true }),
     error: () => sample({ error: true }),
+    scoped: () => sample({ scoped: "member" }),
+    "scoped-only": () => sample({ scoped: "only", up: "none" }),
   },
 });

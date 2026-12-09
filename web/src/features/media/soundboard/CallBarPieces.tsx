@@ -5,7 +5,7 @@
 // selfhost/firstrun item 1: each piece draws nothing while the server says it has no soundboard (core/server).
 import { useEffect, useState } from "react";
 import { useServerFeature } from "@/core/server";
-import { BasicToolButton, Icon, ToolButton, useIsMobile } from "@/ui";
+import { ToolButton, Icon, useIsMobile } from "@/ui";
 import { CallRoundButton } from "../shared/CallRoundButton";
 import { openSoundboard, stopCurrent, useSoundboard } from "./store";
 import s from "./CallBarPieces.module.css";
@@ -36,7 +36,7 @@ export function SoundboardNowPlayingPill(_: { roomId?: string }) {
     <div className={s.pill} data-sb-keep="">
       <Icon name="media-playback-start" size={16} color="var(--th-callbar-now-playing-icon)" className={s.blink} />
       <span className={s.name}>{playingName || "Sound"}</span>
-      <BasicToolButton iconName="media-playback-stop" display="iconOnly" className={s.stop} tip="Stop the sound (for everyone)" onClick={() => stopCurrent()} />
+      <ToolButton iconName="media-playback-stop" display="iconOnly" className={s.stop} tip="Stop the sound (for everyone)" onClick={() => stopCurrent()} />
     </div>
   );
 }

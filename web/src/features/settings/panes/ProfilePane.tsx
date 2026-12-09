@@ -9,7 +9,7 @@ import { useAccountData, useMxcUrl, useSession } from "@/core/matrix";
 import { useServerFeature } from "@/core/server";
 import { toast } from "@/core/bus";
 import { copyText } from "@/features/nav/actions";
-import { Avatar, BasicToolButton, Button, ComboBox, ConfirmDialog, Icon, SearchField, TextField, cx, localpart, useIsMobile } from "@/ui";
+import { Avatar, ToolButton, Button, ComboBox, ConfirmDialog, Icon, SearchField, TextField, cx, localpart, useIsMobile } from "@/ui";
 import { addEmail, clearAvatar, confirmEmail, removeEmail, saveAccent, saveBio, saveDisplayName, saveJoinSound, uploadAvatar, useProfile } from "../profile";
 import { PERSONAL_TYPE, addPersonalSound, stopPreview, togglePreview, usePlayingUrl, useSoundSearch, type PersonalSound } from "../joinsound";
 import { isErrorStatus, useSettingsUi } from "../store";
@@ -211,7 +211,7 @@ export function ProfilePane() {
                       staticOnly
                     />
                     <span className={p.resName}>{r.name || r.url}</span>
-                    <BasicToolButton
+                    <ToolButton
                       text={isChosen ? "Join sound" : "Use"}
                       iconName={isChosen ? "checkmark-symbolic" : undefined}
                       disabled={isChosen || !r.url}

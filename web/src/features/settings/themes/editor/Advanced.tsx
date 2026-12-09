@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { advancedGroups, roleLabel, searchGroups, tokenLabel, type EditorGroup, type EditorRow } from "@/theme/labels";
 import { ROLE_IDS } from "@/theme/engine";
 import type { PickKind } from "@/theme/probe";
-import { BasicToolButton, Icon, SearchField, cx } from "@/ui";
+import { ToolButton, Icon, SearchField, cx } from "@/ui";
 import { APP_SPEC, shownIssues, useEditor } from "./editorStore";
 import { paletteView, usageCounts } from "@/theme/palette";
 import { ColourPopover } from "./ColourPopover";
@@ -145,8 +145,8 @@ export function AdvancedMode() {
           placeholder={`Search ${total.toLocaleString("en-US")} colours`}
           aria-label="Search colours"
         />
-        {onlyIds && <BasicToolButton display="textOnly" text="Set by hand ✕" checked tip="Show every colour again" onClick={() => useEditor.setState({ onlyIds: null })} />}
-        <BasicToolButton display="textOnly" text="Changed" checked={changedOnly} tip="Only the colours you changed" onClick={() => useEditor.setState({ changedOnly: !changedOnly })} />
+        {onlyIds && <ToolButton display="textOnly" text="Set by hand ✕" checked tip="Show every colour again" onClick={() => useEditor.setState({ onlyIds: null })} />}
+        <ToolButton display="textOnly" text="Changed" checked={changedOnly} tip="Only the colours you changed" onClick={() => useEditor.setState({ changedOnly: !changedOnly })} />
       </div>
       <div ref={listRef} className={s.list} onScroll={(e) => setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })} role="tree" aria-label="Colours">
         <div style={{ height: items.height, position: "relative" }}>

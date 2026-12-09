@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { peekClient, useAccountData } from "@/core/matrix";
 import { useIsMobile, useIsTouch } from "@/ui";
-import { BasicToolButton, ContextMenu, Icon, MenuItem, MenuSeparator, OverlayPortal, ScrollArea, SearchField, usePopupStack, cx } from "@/ui";
+import { ToolButton, ContextMenu, Icon, MenuItem, MenuSeparator, OverlayPortal, ScrollArea, SearchField, usePopupStack, cx } from "@/ui";
 import { useShallow } from "zustand/react/shallow";
 import { useRoute } from "@/app/router";
 import * as callui from "@/features/callui";
@@ -302,7 +302,7 @@ function SoundboardPopover() {
           placeholder="Search your sounds and the web…"
           onKeyDown={(e) => runKey(sbKeyAction(e.key, mods(e), true, q, counts), e)}
         />
-        <BasicToolButton
+        <ToolButton
           iconName="list-add-symbolic"
           text={st.uploading ? "Uploading…" : "Add"}
           disabled={st.uploading}
@@ -310,7 +310,7 @@ function SoundboardPopover() {
           tip="Upload your own clip (mp3/ogg/wav, 3 MB) — or drop a file on the board"
           onClick={() => fileInput.current?.click()}
         />
-        <BasicToolButton iconName="window-close-symbolic" display="iconOnly" className={s.closeBtn} tip="Close" aria-label="Close" onClick={closeSoundboard} />
+        <ToolButton iconName="window-close-symbolic" display="iconOnly" className={s.closeBtn} tip="Close" aria-label="Close" onClick={closeSoundboard} />
         <input
           ref={fileInput}
           type="file"
@@ -431,7 +431,7 @@ function SoundCard({
         <span className={s.name}>{sound.name}</span>
         {hotkey > 0 && <span className={s.badge}>{hotkey}</span>}
         {removable && onRemove && (
-          <BasicToolButton
+          <ToolButton
             iconName="edit-delete-remove"
             display="iconOnly"
             className={s.remove}

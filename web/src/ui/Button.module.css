@@ -10,7 +10,7 @@
   height: 34px;
   min-width: 0;
   padding: 0 14px;
-  border-radius: 8px;
+  border-radius: var(--th-radius);
   font-size: var(--th-font-size);
   line-height: var(--th-line);
   white-space: nowrap;
@@ -20,7 +20,7 @@
   user-select: none;
 }
 .th:disabled {
-  opacity: 0.55;
+  opacity: var(--th-disabled-opacity);
 }
 .label {
   overflow: hidden;
@@ -84,18 +84,19 @@
   background: var(--th-button-ghost-bg-pressed);
 }
 
-/* activeFocus: accentBright border (1 px; a flat button gets a 2 px ring — TH-A11Y-09) */
-.plain:focus,
-.highlighted:focus,
-.danger:focus,
+/* keyboard focus (visualFocus ↔ :focus-visible, ui/ws07-controls; it was :focus = activeFocus, a ring after every
+   click): accentBright border (1 px; a flat button gets a 2 px ring — TH-A11Y-09) */
+.plain:focus-visible,
+.highlighted:focus-visible,
+.danger:focus-visible,
 .plain[data-force="focus"],
 .highlighted[data-force="focus"],
 .danger[data-force="focus"] {
   box-shadow: inset 0 0 0 1px var(--th-button-border-focus);
 }
-.flat:focus,
+.flat:focus-visible,
 .flat[data-force="focus"] {
-  box-shadow: inset 0 0 0 2px var(--th-button-border-focus);
+  box-shadow: inset 0 0 0 var(--th-focus-ring) var(--th-button-border-focus);
 }
 
 /* ---- Controls.Button (Basic) -----------------------------------------------------------------
@@ -136,12 +137,13 @@
 }
 .basic:focus-visible,
 .basic[data-force="focus"] {
-  box-shadow: inset 0 0 0 2px var(--th-button-basic-border-focus);
+  box-shadow: inset 0 0 0 var(--th-focus-ring) var(--th-button-basic-border-focus);
 }
 
-/* ---- Controls.ToolButton (Basic) chrome, used by ThToolButton ------------------------------
- * background implicit 40×40, padding 6, spacing 6 (ThToolButton's row: 4); fill palette.button
- * at opacity 0.5, palette.mid at full opacity while down (and while checked, at 0.5). */
+/* ---- ThToolButton (ThToolButton.qml, on QtQuick.Templates since ui/ws07-controls) ------------
+ * implicit 40×40, padding 6, row spacing 4, radius 8 (ThControlMetrics.radius); fill button.tool.bg at 0.5 at rest,
+ * full + the button.ghost.bg.hover wash on hover, button.tool.bg.pressed while down, button.tool.bg.checked at full
+ * opacity while checked; 2 px button.tool.border.focus ring on keyboard focus; the disabled opacity token (--th-disabled-opacity) while disabled. */
 .tool {
   position: relative;
   display: inline-flex;
@@ -159,17 +161,29 @@
   outline: none;
   isolation: isolate;
   user-select: none;
+  border-radius: var(--th-radius);
+}
+.tool:disabled {
+  opacity: var(--th-disabled-opacity);
 }
 .tool::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
+  border-radius: inherit;
   background: var(--th-button-tool-bg);
   opacity: 0.5;
+  transition: opacity var(--th-dur-short) linear;
+}
+.tool:hover:not(:disabled)::before,
+.tool[data-force="hover"]::before {
+  opacity: 1;
+  background-image: linear-gradient(var(--th-button-ghost-bg-hover), var(--th-button-ghost-bg-hover));
 }
 .toolOn::before {
   background: var(--th-button-tool-bg-checked);
+  opacity: 1;
 }
 .tool:active:not(:disabled)::before,
 .tool[data-force="pressed"]::before {
@@ -178,7 +192,8 @@
 }
 .tool:focus-visible,
 .tool[data-force="focus"] {
-  box-shadow: inset 0 0 0 2px var(--th-button-tool-border-focus);
+  /* the ring: ThToolButton's thToolRing (2 px, inside the rounded shape) */
+  box-shadow: inset 0 0 0 var(--th-focus-ring) var(--th-button-tool-border-focus);
 }
 .toolLabel {
   font-weight: 700;
@@ -196,3 +211,20 @@
   position: absolute;
   inset: min(0px, calc(50% - 22px)) max(calc(0px - var(--th-hit-x, 0px)), min(0px, calc(50% - 22px)));
 }
+
+/* ---- forced colours (tools/forced-colors-sweep.mjs — do not edit by hand) ---- */
+@media (forced-colors: active) {
+  .th {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+  .th:focus-visible,
+  .th[data-force="focus"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .th:disabled {
+    outline-color: GrayText;
+  }
+}
+/* ---- end forced colours ---- */

@@ -399,7 +399,7 @@
 
 .link {
   padding: 1px 6px;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   font-size: calc(var(--th-font-size) * 0.85);
   font-weight: 600;
   color: var(--th-widget-up-next-tbd-fg);

@@ -30,14 +30,14 @@
 }
 .th.disabled .text {
   color: var(--th-toggle-fg-disabled);
-  opacity: 0.6;
+  opacity: var(--th-disabled-opacity);
 }
 .box {
   position: relative;
   flex: none;
   width: 20px;
   height: 20px;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   background: var(--th-toggle-indicator-bg);
   box-shadow: inset 0 0 0 1px var(--th-toggle-indicator-border);
   display: flex;
@@ -54,13 +54,13 @@
 }
 .th .input:focus-visible + .box,
 .th[data-force="focus"] .box {
-  box-shadow: inset 0 0 0 2px var(--th-toggle-indicator-border-focus);
+  box-shadow: inset 0 0 0 var(--th-focus-ring) var(--th-toggle-indicator-border-focus);
 }
 .th.checked .box {
   box-shadow: inset 0 0 0 1px var(--th-toggle-indicator-border-checked);
 }
 .th.checked .input:focus-visible + .box {
-  box-shadow: inset 0 0 0 2px var(--th-toggle-indicator-border-focus);
+  box-shadow: inset 0 0 0 var(--th-focus-ring) var(--th-toggle-indicator-border-focus);
 }
 /* the check box fills accent; the radio keeps its bg and grows a dot */
 .th.checked .box:not(.round) {
@@ -108,7 +108,7 @@
 }
 .basic .input:focus-visible + .bbox,
 .basic[data-force="focus"] .bbox {
-  box-shadow: inset 0 0 0 2px var(--th-toggle-basic-border-focus);
+  box-shadow: inset 0 0 0 var(--th-focus-ring) var(--th-toggle-basic-border-focus);
 }
 .partial {
   width: 16px;
@@ -160,12 +160,24 @@
 .checked .knob {
   left: 28px;
 }
+/* ThSwitch (on QtQuick.Templates since ui/ws07-controls): the knob lights on hover (toggle.indicator.bg.hover), a
+   disabled switch is drawn at 0.55 with the disabled label colour */
+.basic:hover:not(.disabled) .knob,
+.basic[data-force="hover"] .knob {
+  background: var(--th-toggle-indicator-bg-hover);
+}
 .basic:active:not(.disabled) .knob {
   background: var(--th-toggle-handle-bg-pressed);
 }
+.switchRow.disabled {
+  opacity: var(--th-disabled-opacity);
+}
+.switchRow.disabled .text {
+  color: var(--th-toggle-fg-disabled);
+}
 .basic .input:focus-visible ~ .sw .knob,
 .basic[data-force="focus"] .knob {
-  box-shadow: inset 0 0 0 2px var(--th-toggle-handle-border-focus);
+  box-shadow: inset 0 0 0 var(--th-focus-ring) var(--th-toggle-handle-border-focus);
 }
 .basic.disabled .knob {
   box-shadow: inset 0 0 0 1px var(--th-toggle-handle-border-disabled);
@@ -174,3 +186,43 @@
 :root[data-touch] .row {
   min-height: 44px;
 }
+
+/* ---- forced colours (tools/forced-colors-sweep.mjs — do not edit by hand) ---- */
+@media (forced-colors: active) {
+  .box,
+  .bbox,
+  .track,
+  .knob {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+  .th .input:focus-visible + .box,
+  .th[data-force="focus"] .box,
+  .basic .input:focus-visible + .bbox,
+  .basic[data-force="focus"] .bbox,
+  .basic .input:focus-visible ~ .sw .knob,
+  .basic[data-force="focus"] .knob {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .th.checked .box,
+  .checked .bbox,
+  .checked .track {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .checked .knob,
+  .checked .dot,
+  .checked .bdot {
+    forced-color-adjust: none;
+    background: HighlightText;
+  }
+  .disabled .box,
+  .disabled .bbox,
+  .disabled .track,
+  .disabled .knob {
+    outline-color: GrayText;
+  }
+}
+/* ---- end forced colours ---- */

@@ -360,7 +360,7 @@ function Body({ model, ctx }: PartProps<UpNextModel>) {
           ctx={ctx}
           linked={(() => {
             const sv = linkOf(hero!);
-            return sv && gs.status ? { sv, canManage: gs.status.canManage, start: () => power.run("start", sv.id) } : null;
+            return sv && gs.status ? { sv, canManage: sv.canManage, start: () => power.run("start", sv.id) } : null;
           })()}
         />
       </div>

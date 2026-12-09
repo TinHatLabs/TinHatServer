@@ -61,12 +61,17 @@
 .v .handle {
   left: 6px;
 }
+/* hover (ThSlider, ui/ws07-controls): a 1 px accent frame; the call menus keep their thumb ring (--slider-hover-ring) */
+.slider:hover:not(.disabled):not(:focus-visible) .handle,
+.slider[data-force="hover"] .handle {
+  box-shadow: inset 0 0 0 1px var(--slider-hover-ring, var(--th-slider-handle-border-focus));
+}
 .pressed .handle {
   background: var(--th-slider-handle-bg-pressed);
 }
 .slider:focus-visible .handle,
 .slider[data-force="focus"] .handle {
-  box-shadow: inset 0 0 0 2px var(--th-slider-handle-border-focus);
+  box-shadow: inset 0 0 0 var(--th-focus-ring) var(--th-slider-handle-border-focus);
 }
 .disabled .handle {
   box-shadow: inset 0 0 0 1px var(--th-slider-handle-border-disabled);
@@ -75,3 +80,23 @@
 .disabled .groove {
   opacity: 1;
 }
+.slider.disabled {
+  opacity: var(--th-disabled-opacity);
+}
+
+/* ---- forced colours (tools/forced-colors-sweep.mjs — do not edit by hand) ---- */
+@media (forced-colors: active) {
+  .groove {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+  .fill {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .handle {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+}
+/* ---- end forced colours ---- */

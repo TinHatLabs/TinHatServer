@@ -28,6 +28,8 @@ import { applyThemeDoc, currentColours, normalizeTheme, resolveColours, type The
 import { libraryDoc, libraryNow, loadLibrary } from "./themeLibrary";
 import { PREF_DENSITY, PREF_MIGRATED, PREF_TEXT_SIZE } from "../theme/personal";
 import { PREF_FOLLOW_OS, applyPersonal, migratePersonal, reapplyOnFormFactor, refreshOsTextPercent } from "./textSize";
+import { applyHighContrastPref, contrastThemeFor, installContrast, onContrastChange } from "./contrast";
+import { HIGH_CONTRAST_PREF } from "../core/lowgpu";
 
 const BLOB = "theme-sync";
 const OFFERS_PREF = "theme-offers";
@@ -258,6 +260,17 @@ function myThemesList(): { list: MyTheme[]; readOnly: boolean } {
   return { list, readOnly: p.themes.readOnly };
 }
 
+/** Paint the effective theme document — or, while High contrast is on (contrast.ts), the high-contrast built-in over
+ *  it (no boot cache for that: the person's theme keeps its own). Returns the PERSON's resolved theme (the state). */
+function paintEffective(doc: Theme): ThemeColours | { error: string } {
+  const r = resolveColours(doc);
+  if ("error" in r) return r;
+  const hc = contrastThemeFor(r.variant);
+  if (hc && BUILTINS[hc]) applyThemeDoc(BUILTINS[hc], { boot: false });
+  else applyThemeDoc(doc);
+  return r;
+}
+
 function recompute(): void {
   const pk = pick();
   let colours = effective ?? currentColours();
@@ -270,7 +283,7 @@ function recompute(): void {
       migratePersonal(doc);
       applyPersonal();
     }
-    const r = preview ? resolveColours(doc) : applyThemeDoc(doc);
+    const r = preview ? resolveColours(doc) : paintEffective(doc);
     if (!("error" in r)) colours = r;
   }
   effective = colours;
@@ -339,6 +352,13 @@ export function bootTheme(): void {
   bootHadState = !!loaded || getPrefRaw("theme") !== null;
   p = loaded ?? emptyPersisted();
   persistedText = loaded ? JSON.stringify(p) : "";
+  // 12.3 (UI audit ws11): High contrast — the setting + the OS, before the first paint; repaint on any change
+  installContrast();
+  applyHighContrastPref(getPrefRaw(HIGH_CONTRAST_PREF));
+  onPrefChange(HIGH_CONTRAST_PREF, () => applyHighContrastPref(getPrefRaw(HIGH_CONTRAST_PREF)));
+  onContrastChange(() => {
+    if (!preview && effective) paintEffective(effective.doc);
+  });
   recompute();
   // P22 (12.1.17): the person's text size + density (textSize.ts) — a change of the prefs (here or in another tab)
   // repaints; the phone's own text size can change while the app is in the background (iOS Settings → Display)
@@ -394,7 +414,7 @@ export function setThemePreview(owner: PreviewOwner, doc: Theme): string | null 
 export function clearThemePreview(owner: PreviewOwner): void {
   if (!preview || preview.owner !== owner) return;
   preview = null;
-  if (effective) applyThemeDoc(effective.doc);
+  if (effective) paintEffective(effective.doc);
   recompute();
   for (const l of previewListeners) l();
 }

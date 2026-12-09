@@ -53,8 +53,11 @@
   gap: 4px;
   margin: 8px;
 }
+/* ws10a (message search): the tabs are as wide as their words (the Basic button's 100 px minimum made Threads wrap to a
+   second row at the panel's default width, and Search would too); the desktop's RightPanel.qml tab buttons do the same */
 .tabBtn {
-  min-width: 100px;
+  min-width: 0;
+  padding-inline: 8px;
 }
 .fill {
   flex: 1 1 auto;
@@ -235,7 +238,7 @@
 .rowBg {
   position: absolute;
   inset: 0 4px;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   z-index: -1;
 }
 .row:hover .rowBg,
@@ -365,7 +368,8 @@
   margin: 8px 12px;
 }
 .mColumn .tabBtn {
-  flex: 1 1 0;
+  /* ws10a: share the row from each tab's own width (equal shares cut "Members · 2" short once a fourth tab came) */
+  flex: 1 1 auto;
   height: 44px;
 }
 .mColumn .statusBox,

@@ -73,7 +73,7 @@
   gap: 8px;
   min-height: 40px;
   padding: 2px 4px 2px 8px;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   background: var(--th-surface-raised);
 }
 .glyph {
@@ -147,7 +147,7 @@
   height: 32px;
   padding: 0 8px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--th-radius-sm);
   background: none;
   color: var(--th-dialog-fg);
   font: inherit;
@@ -159,7 +159,7 @@
   background: var(--th-surface-hover);
 }
 .drawerRow:disabled {
-  opacity: 0.5;
+  opacity: var(--th-disabled-opacity);
   cursor: default;
 }
 .drawerLabel {

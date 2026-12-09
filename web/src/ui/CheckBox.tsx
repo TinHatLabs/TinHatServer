@@ -142,7 +142,7 @@ export function Switch(p: BaseProps) {
   return (
     <Base
       {...p}
-      kind={s.basic}
+      kind={cx(s.basic, s.switchRow)}
       role="switch"
       indicator={
         <span className={s.sw}>

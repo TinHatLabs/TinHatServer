@@ -1752,12 +1752,29 @@
 /* ==== END GENERATED ==== */
 
 :root {
-  /* ---- Main.qml metric tokens */
-  --th-radius-sm: 5px;   /* radiusSm */
-  --th-radius-md: 8px;   /* radius */
-  --th-radius: 8px;
+  /* ---- design tokens (UI audit ws08): the desktop's Tokens.qml, value for value; both are checked against
+     testvectors/ui-tokens/tokens.json (src/ui/tokens.test.ts here, scripts/ui-tokens-lint.py there). Corner radii of
+     rectangles that are not circles or pills; space-N = N x 2 px; the tooltip delay is TIP_DELAY_MS in ui/Tooltip.tsx */
+  --th-radius-xs: 4px;   /* radiusXs */
+  --th-radius-sm: 6px;   /* radiusSm (5 until now: 5 and 6 merged at 6) */
+  --th-radius: 8px;      /* radius */
+  --th-radius-md: 10px;  /* radiusMd (was an alias of --th-radius; its uses now say --th-radius) */
   --th-radius-lg: 12px;  /* radiusLg */
   --th-radius-xl: 16px;  /* radiusXl */
+  --th-space-unit: 2px;
+  --th-space-1: calc(var(--th-space-unit) * 1);    /* 2 */
+  --th-space-2: calc(var(--th-space-unit) * 2);    /* 4 */
+  --th-space-3: calc(var(--th-space-unit) * 3);    /* 6 */
+  --th-space-4: calc(var(--th-space-unit) * 4);    /* 8 */
+  --th-space-5: calc(var(--th-space-unit) * 5);    /* 10 */
+  --th-space-6: calc(var(--th-space-unit) * 6);    /* 12 */
+  --th-space-7: calc(var(--th-space-unit) * 7);    /* 14 */
+  --th-space-8: calc(var(--th-space-unit) * 8);    /* 16 */
+  --th-space-12: calc(var(--th-space-unit) * 12);  /* 24 */
+  --th-tip-delay: 400ms;          /* tipDelay (ui/Tooltip.tsx TIP_DELAY_MS) */
+  --th-disabled-opacity: 0.5;     /* disabledOpacity */
+  --th-focus-ring: 2px;           /* focusRingWidth: rings show on :focus-visible (the desktop's visualFocus) */
+  /* ---- Main.qml metric tokens */
   --th-pad: 8px;         /* pad = Kirigami largeSpacing */
   --th-pad-lg: 12px;     /* padLg = largeSpacing * 1.5 */
   /* THE duration token (GPU.md §1; Main.qml `dur`). 0 while the motion switch is off (below). The named steps are
@@ -1818,6 +1835,58 @@
   --th-vv-bottom: 0px;    /* on-screen keyboard height (set by the shell from visualViewport) */
 
   color-scheme: dark;
+}
+
+/* ---- menus, popups, dialogs: enter / exit (ui-audit ws06) — THE one place on the web (the desktop's Motion.qml
+   popup*; shared vector testvectors/popup-motion/popup-motion.json). Steps of the duration token, so 0 (a snap) while
+   the motion switch is off; src/ui/popupMotion.tsx names the classes and runs the exit ghost. Token mapping for the
+   integrator: enter = dur, exit = dur-short. */
+:root {
+  --th-popup-enter-dur: var(--th-dur);                               /* 120 ms */
+  --th-popup-exit-dur: var(--th-dur-short);                          /* 100 ms */
+  --th-popup-enter-ease: cubic-bezier(0.215, 0.61, 0.355, 1);        /* Easing.OutCubic */
+  --th-popup-exit-ease: cubic-bezier(0.55, 0.055, 0.675, 0.19);      /* Easing.InCubic */
+  --th-popup-enter-scale: 0.97;
+  --th-popup-exit-scale: 0.98;
+  --th-dialog-enter-scale: 0.95;
+}
+@keyframes th-popup-enter {
+  from {
+    opacity: 0;
+    scale: var(--th-popup-from, var(--th-popup-enter-scale));
+  }
+}
+@keyframes th-popup-exit {
+  to {
+    opacity: 0;
+    scale: var(--th-popup-exit-scale);
+  }
+}
+@keyframes th-veil-enter {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes th-veil-exit {
+  to {
+    opacity: 0;
+  }
+}
+.th-popup-in,
+.th-dialog-in {
+  animation: th-popup-enter var(--th-popup-enter-dur) var(--th-popup-enter-ease) both;
+}
+.th-dialog-in {
+  --th-popup-from: var(--th-dialog-enter-scale);
+}
+.th-veil-in {
+  animation: th-veil-enter var(--th-popup-enter-dur) ease-out both;
+}
+.th-popup-ghost {
+  animation: th-popup-exit var(--th-popup-exit-dur) var(--th-popup-exit-ease) both;
+}
+.th-veil-ghost {
+  animation: th-veil-exit var(--th-popup-exit-dur) ease-in both;
 }
 
 /* The motion switch (GPU.md §1, ui/motion.ts): <html data-animate> = the window is focused AND NOT reduce motion (the

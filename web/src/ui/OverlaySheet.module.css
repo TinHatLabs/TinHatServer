@@ -133,7 +133,6 @@
   inset: 0;
   z-index: var(--th-z-sheet);
   background: var(--th-dialog-overlay-bg);
-  animation: fade var(--th-dur-long) ease-in-out;
 }
 .center {
   position: fixed;
@@ -157,13 +156,7 @@
     0 1px 10px var(--th-dialog-prompt-shadow);
   pointer-events: auto;
   outline: none;
-  animation: rise var(--th-dur-long) ease-in-out;
-}
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(36px);
-  }
+  /* enter / exit: the house dialog motion (popupMotion.tsx, ui-audit ws06) */
 }
 /* 1 px frame + contentPadding 8; no bottom padding when a footer follows (contentBottomPadding) */
 .pdContent {
