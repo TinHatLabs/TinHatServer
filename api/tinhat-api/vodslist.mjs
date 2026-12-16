@@ -49,8 +49,23 @@ export function describeSession(sd, id, urlFor) {
     const ready = !live && (hasAudio ? mixed !== "" && tracks.filter((t) => t.kind !== "audio").every((t) => !!t.combined_url) : true);
     // 0.8.15 polish: card metadata. bytes = on-disk size of the whole session; people = unique Matrix users behind
     // the tracks (identity is "@user:server:DEVICE"), first-seen order; empty = nothing playable was captured.
+    // Each file counts once per inode (rec-size, 2026-12-10): the recorder keeps ONE copy of a video by hard-linking
+    // the raw capture name to its combined file, and a repaired copy shares its original's files the same way.
     let bytes = 0;
-    try { for (const f of readdirSync(sd)) { const n = sizeOf(`${sd}/${f}`); if (n > 0) bytes += n; } } catch { /* unreadable */ }
+    try {
+        const seen = new Set();
+        for (const f of readdirSync(sd)) {
+            let st;
+            // bigint stats: a 64-bit inode number above 2^53 would round in a plain number, and two different files
+            // could then share a key
+            try { st = statSync(`${sd}/${f}`, { bigint: true }); } catch { continue; }
+            if (!st.isFile() || st.size <= 0n) continue;
+            const key = `${st.dev}:${st.ino}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            bytes += Number(st.size);
+        }
+    } catch { /* unreadable */ }
     const people = [];
     for (const t of tracks) {
         // the shared identity rule (identity.mjs: split at the LAST ':'), so a user on `host:port` keeps the port;

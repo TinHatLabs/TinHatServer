@@ -1,5 +1,5 @@
 # Upstream's own regression tests for the backported fixes (the same commits as build/synapse/backports/SERIES,
-# plus 0000 = GHSA-rgv2's), applied to a v1.145.0 checkout's tests/ by test_synapse_backports.py.
+# plus 0000 = GHSA-rgv2's; 0011 = 3c46a1095's new SyncStateAfterTestCase, verbatim), applied to a v1.145.0 checkout's tests/ by test_synapse_backports.py.
 e6673ee8d0594143cc3b47c35904bab25416d8852d11f27aa21994391533ab19 0000-ghsa-rgv2-todevice-spoof.patch
 9a76d2d68b1b5bf1ab745f88914c0922887d85d6d3d3de7c3042a0e50107eba5 0001-ghsa-6wjm-multipart-case.patch
 6491daecc7bf5c953495fa752c76daa743ae5867a5c0a366733d620aebd15403 0002-ghsa-27p5-qcjr-r66v-federation-room-checks.patch
@@ -7,3 +7,4 @@ e6673ee8d0594143cc3b47c35904bab25416d8852d11f27aa21994391533ab19 0000-ghsa-rgv2-
 cafc38eddbc8e7fb5c48fa18c444f4ffc0d7f4a9104ab8f42ac85f0b1e25ba1f 0004-ghsa-fp53-push-rule-limits.patch
 1d45df83ce21fd89230e6a5e0704000f18272865b78fae38d4432118e140bce5 0005-ghsa-8q93-workerlock-cap.patch
 984200b93ea879e937dc327e4da80c674c2ad080eb3e65abcb8619d96889b855 0008-frozen-mentions-validator.patch
+ff77bcdc4001378dab8f169cc2d110e1d65f5e1a858a9640d58dd41e3f9a6007 0011-msc4222-stable-name.patch

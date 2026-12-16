@@ -4,7 +4,7 @@
 // checks can fail), and the old rule (every listed video needs a combined file) is shown to keep it Processing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, linkSync, unlinkSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describeSession, FRAMELESS_MAX_BYTES } from "../vodslist.mjs";
@@ -302,4 +302,20 @@ test("listRoom: sessions of another room sharing the directory name are never li
         assert.deepEqual(ids("!a_b:evil.example"), ["theirs"]);
         assert.deepEqual(ids(undefined), ["mine", "noroom", "theirs"], "no room given: as before (the repair tool's own use)");
     } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("bytes count a hard-linked raw + combined pair once (one copy on disk), separate files twice (control)", () => {
+    const files = { [A.file]: 50_000, "mixed.mka": 20_000, [`combined-${S.file}`]: 90_000, [S.file]: 90_000 };
+    const { root, sd } = session(files, [A, S]);
+    const sep = describeSession(sd, "s1", urlFor);
+    const jsonBytes = readdirSync(sd).filter((f) => f.endsWith(".json") || f.endsWith(".jsonl")).reduce((n, f) => n + statSync(join(sd, f)).size, 0);
+    assert.equal(sep.bytes, 50_000 + 20_000 + 90_000 + 90_000 + jsonBytes); // control: two separate files = counted twice
+    unlinkSync(join(sd, S.file));
+    linkSync(join(sd, `combined-${S.file}`), join(sd, S.file));
+    const one = describeSession(sd, "s1", urlFor);
+    assert.equal(one.bytes, 50_000 + 20_000 + 90_000 + jsonBytes);
+    // the listing itself does not change: same tracks, same urls, still ready
+    assert.deepEqual(one.tracks.map((t) => [t.file, t.url, t.combined_url]), sep.tracks.map((t) => [t.file, t.url, t.combined_url]));
+    assert.equal(one.ready, true);
+    rmSync(root, { recursive: true });
 });

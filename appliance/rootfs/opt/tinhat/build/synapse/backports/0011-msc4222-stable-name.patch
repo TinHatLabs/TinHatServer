@@ -1,0 +1,71 @@
+diff --git a/handlers/sync.py b/handlers/sync.py
+index 72e91d66ac466f409cea398b3b9077696124f3eb..a3187c8942707a2e858c164ae4325465697aa0a2 100644
+--- a/handlers/sync.py
++++ b/handlers/sync.py
+@@ -116,6 +116,14 @@ class SyncConfig:
+     is_guest: bool
+     device_id: str | None
+     use_state_after: bool
++    # Whether the client opted in to `state_after` via the unstable
++    # `org.matrix.msc4222.use_state_after` query parameter rather than the
++    # stable one, in which case the unstable response field name is used too.
++    # Only relevant when `use_state_after` is True.
++    #
++    # FIXME(unstable_state_after): Remove support for the unstable identifiers after 2027-09-01
++    # (to allow some time for the ecosystem to adapt to the stable identifiers)
++    use_unstable_state_after_name: bool = False
+ 
+ 
+ @attr.s(slots=True, frozen=True, auto_attribs=True)
+diff --git a/rest/client/sync.py b/rest/client/sync.py
+index 458bf08a19f6b347654f0232569d7794c9845f3d..d211388f575adedc8ac7d888e1729135350d4ffc 100644
+--- a/rest/client/sync.py
++++ b/rest/client/sync.py
+@@ -164,11 +164,12 @@ class SyncRestServlet(RestServlet):
+         filter_id = parse_string(request, "filter")
+         full_state = parse_boolean(request, "full_state", default=False)
+ 
+-        use_state_after = False
+-        if await self.store.is_feature_enabled(
+-            user.to_string(), ExperimentalFeature.MSC4222
+-        ):
+-            use_state_after = parse_boolean(
++        use_state_after = parse_boolean(request, "use_state_after", default=False)
++        use_unstable_state_after_name = False
++        # FIXME(unstable_state_after): Remove support for the unstable identifiers after 2027-09-01
++        # (to allow some time for the ecosystem to adapt to the stable identifiers)
++        if not use_state_after:
++            use_state_after = use_unstable_state_after_name = parse_boolean(
+                 request, "org.matrix.msc4222.use_state_after", default=False
+             )
+ 
+@@ -205,6 +206,7 @@ class SyncRestServlet(RestServlet):
+             device_id,
+             last_ignore_accdata_streampos,
+             use_state_after,
++            use_unstable_state_after_name,
+         )
+ 
+         if filter_id is None:
+@@ -242,6 +244,7 @@ class SyncRestServlet(RestServlet):
+             is_guest=requester.is_guest,
+             device_id=device_id,
+             use_state_after=use_state_after,
++            use_unstable_state_after_name=use_unstable_state_after_name,
+         )
+ 
+         since_token = None
+@@ -598,7 +601,12 @@ class SyncRestServlet(RestServlet):
+         # We either include a `state` or `state_after` field depending on
+         # whether the client has opted in to the newer `state_after` behavior.
+         if sync_config.use_state_after:
+-            state_key_name = "org.matrix.msc4222.state_after"
++            # Clients which opted in via the unstable MSC4222 query parameter
++            # get the unstable field name back, for the transition period.
++            if sync_config.use_unstable_state_after_name:
++                state_key_name = "org.matrix.msc4222.state_after"
++            else:
++                state_key_name = "state_after"
+         else:
+             state_key_name = "state"
+ 

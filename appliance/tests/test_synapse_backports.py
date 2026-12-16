@@ -7,8 +7,8 @@ requirements pin what they should, and the applier refuses (changing nothing) ev
 With TINHAT_TEST_SYNAPSE_PY (a python with matrix-synapse 1.145.0, twisted and parameterized; deps as v1.145.0's
 poetry.lock, then requirements-pins.txt installed over them) and TINHAT_TEST_SYNAPSE_SRC (an element-hq/synapse checkout at v1.145.0): Synapse's own trial harness, on a
 stock copy and on a patched copy of the installed package (to-device fix + this series, exactly as the Dockerfile does),
-with v1.145.0's tests plus upstream's own regression tests for each fix (tests/synapse_backports/) and one of ours for
-the WorkerLock cap. Every regression test must FAIL on stock (the failing-first proof, one or more per advisory) and
+with v1.145.0's tests plus upstream's own regression tests for each fix (tests/synapse_backports/) and ours (the WorkerLock
+cap, the push rule limits, frozen m.mentions / power levels, /sync's two MSC4222 names). Every regression test must FAIL on stock (the failing-first proof, one or more per advisory) and
 pass patched. TINHAT_TEST_SYNAPSE_FULL=1 also runs the suites of every touched module on the patched copy.
 Offline: test rooms and servers exist only inside Synapse's harness."""
 import ast
@@ -54,6 +54,16 @@ MENTIONS_ERRORS = [f"{MENTIONS_MODULE}.{c}.{m}" for c in ("FrozenMentions", "Wit
                    for m in ("test_a_non_string_user_id_stays_refused", "test_user_ids_as_a_string_stays_refused")]
 # upstream's own test: stock raises out of it (a trial ERROR, not a FAIL); MENTIONS is the failing-first proof
 UPSTREAM_MENTIONS = "tests.events.test_validator.EventValidatorTestCase.test_validate_new_with_mentions_succeeds_even_when_frozen"
+STATE_MODULE = "tests.rest.client.test_tinhat_state_after_names"
+# 0011 (upstream 3c46a1095), ours with msc4222_enabled as the server template sets it: these fail without 0011
+STATE = [f"{STATE_MODULE}.TinHatStateAfterNames.{t}" for t in (
+    "test_stable_name_gives_state_after", "test_both_names_give_the_stable_key", "test_the_two_names_carry_the_same_events")]
+# ... and these pass with and without it (the provisional name answers exactly as before; no name = `state`)
+STATE_UNCHANGED = [f"{STATE_MODULE}.TinHatStateAfterNames.{t}" for t in (
+    "test_no_name_gives_state", "test_provisional_name_keeps_its_key", "test_false_stable_name_falls_back_to_the_provisional_one")]
+# upstream's own tests (Synapse's harness leaves msc4222_enabled off, so stock ignores the provisional name too)
+UPSTREAM_STATE_CLASS = "tests.rest.client.test_sync.SyncStateAfterTestCase"
+UPSTREAM_STATE = [f"{UPSTREAM_STATE_CLASS}.test_state_after_{t}" for t in ("stable_name", "unstable_name", "both_names")]
 RATE = [f"{RATE_MODULE}.PushRuleWriteRate.{t}" for t in (
     "test_rapid_writes_are_refused_and_store_nothing", "test_custom_rules_and_deletes_count_too",
     "test_one_user_is_not_slowed_by_another", "test_writes_work_again_after_the_wait",
@@ -78,6 +88,7 @@ REGRESSION = {
     "push rule write rate (0007, ours)": RATE,
     "frozen m.mentions (0008, d8b4ffdf2)": MENTIONS,
     "frozen power levels (0010, ours)": POWER,
+    "MSC4222 stable name (0011, 3c46a1095)": UPSTREAM_STATE + STATE,
 }
 # the classes those live in (their other tests must pass on both: only the regression tests may differ)
 CLASSES = ["tests.http.test_site.SynapseRequestTestCase",
@@ -87,14 +98,15 @@ CLASSES = ["tests.http.test_site.SynapseRequestTestCase",
            "tests.rest.client.test_rooms.CreateRoomRemoteInviteTestCase",
            "tests.rest.client.test_push_rule_attrs", "tests.handlers.test_worker_lock",
            "tests.handlers.test_tinhat_workerlock_cap", "tests.rest.client.test_sendtodevice", GUARD_MODULE, RATE_MODULE,
-           "tests.events.test_validator", MENTIONS_MODULE, POWER_MODULE]
+           "tests.events.test_validator", MENTIONS_MODULE, POWER_MODULE, UPSTREAM_STATE_CLASS, STATE_MODULE]
 # every module the series touches, and the media code Pillow 13 runs under (TINHAT_TEST_SYNAPSE_FULL=1)
 SUITES = ["tests.http.test_site", "tests.federation", "tests.handlers.test_federation", "tests.handlers.test_room_policy",
           "tests.handlers.test_worker_lock", "tests.handlers.test_tinhat_workerlock_cap",
           "tests.storage.test_event_federation", "tests.rest.client.test_rooms", "tests.rest.client.test_push_rule_attrs",
           "tests.rest.client.test_sendtodevice", "tests.push", "tests.config", "tests.replication", "tests.api",
           "tests.media", "tests.rest.media", "tests.rest.client.test_media", GUARD_MODULE, RATE_MODULE,
-          "tests.events", "tests.rest.client.test_third_party_rules", MENTIONS_MODULE, POWER_MODULE]
+          "tests.events", "tests.rest.client.test_third_party_rules", MENTIONS_MODULE, POWER_MODULE,
+          "tests.rest.client.test_sync", "tests.handlers.test_sync", STATE_MODULE]
 
 
 # push_rule.py after upstream's 0004, without our 0006
@@ -163,11 +175,11 @@ class Pins(unittest.TestCase):
         for name, (_, hashes) in pins.items():
             self.assertEqual(len(set(hashes)), 2, f"{name}: one wheel per processor (x86_64, aarch64)")
 
-    def test_compose_and_provision_name_th4(self):
+    def test_compose_and_provision_name_th5(self):
         compose = (HERE / "rootfs" / "opt" / "tinhat" / "compose.yaml").read_text()
-        self.assertIn("image: tinhat/synapse:v1.145.0-th4\n", compose)
+        self.assertIn("image: tinhat/synapse:v1.145.0-th5\n", compose)
         prov = (HERE / "provision.sh").read_text()
-        for old in ("th1", "th2", "th3"):
+        for old in ("th1", "th2", "th3", "th4"):
             self.assertNotIn(f"v1.145.0-{old}", prov + compose)
         self.assertIn("check_backports.py", prov)
         self.assertIn("check_todevice_fix.py", prov)
@@ -329,7 +341,12 @@ class RealSynapse(unittest.TestCase):
         cls.series["no0010"] = without("series-no0010", "0010-tinhat-push-notification-levels-frozen.patch")
         files = cls.series["no0010"] / "FILES"
         files.write_text("".join(ln + "\n" for ln in files.read_text().splitlines() if not ln.endswith(" push/bulk_push_rule_evaluator.py")))
-        for kind in ("stock", "noguard", "norate", "no0009", "no0010", "patched"):
+        # th4 = the series without 0011: handlers/sync.py and rest/client/sync.py aren't touched at all
+        cls.series["no0011"] = without("series-no0011", "0011-msc4222-stable-name.patch")
+        files = cls.series["no0011"] / "FILES"
+        files.write_text("".join(ln + "\n" for ln in files.read_text().splitlines()
+                                 if not ln.endswith((" handlers/sync.py", " rest/client/sync.py"))))
+        for kind in ("stock", "noguard", "norate", "no0009", "no0010", "no0011", "patched"):
             d = cls.base / kind
             d.mkdir()
             shutil.copytree(cls.installed, d / "synapse", ignore=shutil.ignore_patterns("__pycache__"))
@@ -340,6 +357,7 @@ class RealSynapse(unittest.TestCase):
             shutil.copy(TEST_SERIES / "test_tinhat_push_rule_ratelimit.py", d / "tests" / "rest" / "client" / "test_tinhat_push_rule_ratelimit.py")
             shutil.copy(TEST_SERIES / "test_tinhat_frozen_mentions.py", d / "tests" / "rest" / "client" / "test_tinhat_frozen_mentions.py")
             shutil.copy(TEST_SERIES / "test_tinhat_frozen_power_levels.py", d / "tests" / "rest" / "client" / "test_tinhat_frozen_power_levels.py")
+            shutil.copy(TEST_SERIES / "test_tinhat_state_after_names.py", d / "tests" / "rest" / "client" / "test_tinhat_state_after_names.py")
             if kind != "stock":  # exactly the Dockerfile's two steps
                 assert todevice.main(["x", str(d / "synapse" / "handlers" / "devicemessage.py")]) == 0
                 assert ab.main(["x", str(d / "synapse"), str(cls.series[kind])]) == 0
@@ -407,6 +425,13 @@ class RealSynapse(unittest.TestCase):
         self.assertIn("'immutabledict' object cannot be converted to 'PyDict'",
                       log)
 
+    def test_without_0011_only_the_stable_name_cases_fail(self):
+        """th4 (no 0011), the planted run: the stable name and both names get the classic `state` / the provisional key;
+        the provisional name, no name and a false stable name answer as on th5 (the web's path, unchanged)."""
+        r, failed, errors, passed = self.trial("no0011", [STATE_MODULE, UPSTREAM_STATE_CLASS])
+        self.assertEqual((failed, errors), (set(UPSTREAM_STATE + STATE), set()), r.stdout[-4000:])
+        self.assertTrue({*STATE_UNCHANGED, f"{UPSTREAM_STATE_CLASS}.test_state_without_opt_in"} <= passed, r.stdout[-2000:])
+
     def test_without_our_rate_limit_only_its_refusals_fail(self):
         """th2 without 0007: rapid writes all land; a sign-in rewrite, a person at a normal pace and reads work."""
         r, failed, errors, passed = self.trial("norate", [RATE_MODULE])
@@ -414,7 +439,7 @@ class RealSynapse(unittest.TestCase):
         self.assertEqual(len(passed), 3, r.stdout[-2000:])
 
     def test_patched_passes_them(self):
-        want = {t for ts in REGRESSION.values() for t in ts} | {UPSTREAM_MENTIONS}
+        want = {t for ts in REGRESSION.values() for t in ts} | {UPSTREAM_MENTIONS} | set(STATE_UNCHANGED)
         r, failed, errors, passed = self.trial("patched", CLASSES)
         self.assertEqual(failed | errors, set(), r.stdout[-4000:])
         self.assertTrue(want <= passed, sorted(want - passed))
