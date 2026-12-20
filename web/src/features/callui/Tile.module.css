@@ -23,6 +23,18 @@
   overflow: hidden;
   border-radius: 8px;
 }
+/* tile-avatars: the camera-off picture box (persona tilePicture places it) + its speaking ring */
+.picture {
+  position: absolute;
+}
+.pictureRing {
+  position: absolute;
+  inset: calc(-1 * (var(--th-space-sm) + 1px));
+  border: 3px solid var(--th-tile-ring-speaking);
+  border-radius: 50%;
+  pointer-events: none;
+  transition: opacity var(--th-dur) linear;
+}
 .video {
   position: absolute;
   background: transparent;

@@ -300,6 +300,11 @@ export function StreamPopover({ anchor }: { anchor: HTMLElement | null }) {
   const canDisplay = typeof navigator.mediaDevices?.getDisplayMedia === "function" || nativeShareOn();
   // A06.2 (12.1.16): sound only where this browser can share it (shareAudio.ts; docs/WEB-EXCEPTIONS.md)
   const choices = shareAudioChoices(displayAudioSupported(), audio);
+  // 12.3.1 (testvectors/share-sound): a pick while a share start is on its way goes to that start ("No audio" = none)
+  const pickAudio = (a: "none" | "browser") => {
+    setAudio(a);
+    act("pickPendingShareAudio")(a);
+  };
   const start = () => {
     setPref("share-audio", audio);
     act("shareScreen")({ audio: choices.audio, recordingOnly: memoriesOn && recOnly && !nativeShareOn(), quality: { w: q.w, h: q.h, fps: q.fps, kbps: q.kbps } });
@@ -365,8 +370,8 @@ export function StreamPopover({ anchor }: { anchor: HTMLElement | null }) {
       )}
       <div className={s.section}>Audio</div>
       <div className={s.pillFlow}>
-        <Pill label="No audio" checked={choices.audio === "none"} onClick={() => setAudio("none")} />
-        {choices.everything && <Pill label="Everything" sub="tab or system sound" checked={choices.audio === "browser"} onClick={() => setAudio("browser")} />}
+        <Pill label="No audio" checked={choices.audio === "none"} onClick={() => pickAudio("none")} />
+        {choices.everything && <Pill label="Everything" sub="tab or system sound" checked={choices.audio === "browser"} onClick={() => pickAudio("browser")} />}
       </div>
       <div className={s.hint}>{choices.hint}</div>
       {/* selfhost/firstrun item 1: only where the server records (Memories) */}
@@ -385,8 +390,13 @@ export function StreamPopover({ anchor }: { anchor: HTMLElement | null }) {
             icon="media-playback-stop-symbolic"
             text="Stop sharing"
             onClick={() => {
+              // 12.3.1 (testvectors/share-sound): ends the screen share and its own sound; sound started on its own keeps
+              // going (the engine says so at once, with Stop sound). With no screen share live it ends the sound.
               if (sharing) act("stopScreen")();
-              if (musicPlaying) act("stopMusic")();
+              else {
+                act("cancelShareStart")(); // rel-0325: a screen share still starting ends too, never goes out after this Stop
+                if (musicPlaying) act("stopMusic")();
+              }
               close(); // A06.7 (12.1.16): as on the desktop
             }}
           />

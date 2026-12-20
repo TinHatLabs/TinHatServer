@@ -12,6 +12,7 @@ import type { CallStore as ContractStore } from "@/features/calls/contract";
 import { scheduleRefresh, setLiveRoster, type Participant } from "./model";
 import { identityIsUser, userOfIdentity } from "@/features/calls/identity";
 import { liveSessions } from "@/features/calls/rtc";
+import { personIn } from "@/core/matrix/persona";
 
 const AUDIO_PREFS_DEF: Record<string, never> = {};
 
@@ -51,13 +52,16 @@ export function CallRosterBridge() {
     const sessions = liveSessions(roomId);
     const seen = new Set<string>();
     const users: Participant[] = [];
-    const push = (mxid: string, name: string, avatar: string) => {
+    // the picture and (when the tile has none) the name are the persona rule's ONLY (review r1: an older picture or the
+    // SDK's member name could win over a removal / the rule's name), as the tiles and the desktop strip
+    const push = (mxid: string, name: string) => {
       if (!mxid || seen.has(mxid)) return;
       seen.add(mxid);
-      users.push({ mxid, name: name || room?.getMember(mxid)?.name || mxid, avatar: avatar || room?.getMember(mxid)?.getMxcAvatarUrl() || "" });
+      const who = personIn(peekClient(), room, mxid);
+      users.push({ mxid, name: name || who.name, avatar: who.picture });
     };
     // yourself first
-    push(me, room?.getMember(me)?.name ?? "", room?.getMember(me)?.getMxcAvatarUrl() ?? "");
+    push(me, "");
     for (const t of tiles) {
       // the self tile ("You" / vid_selfview + our own screen share) is added by hand above. The Memories
       // recorder STAYS when it has a tile, like native AppCore.liveCallParts ("its visible membership +
@@ -65,7 +69,7 @@ export function CallRosterBridge() {
       if (t.participant === "You" || t.id === "vid_selfview" || t.id === "vid_selfshare") continue;
       const id = t.participant.startsWith("@") ? userOfIdentity(t.participant, sessions) : t.participant;
       if (id === me) continue;
-      push(id, t.kind === "screenshare" ? "" : t.name, "");
+      push(id, t.kind === "screenshare" ? "" : t.name);
     }
     setLiveRoster({ roomId, users });
   }, [inCall, roomId, tiles]);

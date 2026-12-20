@@ -127,6 +127,8 @@ export interface CallState {
   cameraOn: boolean;
   sharing: boolean;
   musicPlaying: boolean;
+  /** 12.3.1 (shareSound.ts): the shared sound goes with the screen share (ends with it) */
+  musicOwned: boolean;
   soundPlaying: boolean;
   shareRecOnly: boolean;
   gameChat: boolean;
@@ -244,6 +246,10 @@ export interface CallActions {
   startMusicSource(id: string): void;
   startMusic(fileOrUrl: File | string): void;
   stopMusic(): void;
+  /** 12.3.1: a sound pick while a share start is on its way (true = taken: it replaces the pressed one). */
+  pickPendingShareAudio(audio: "none" | "browser"): boolean;
+  /** rel-0325: end a screen share that is still starting (the popover's Stop with no share live yet). */
+  cancelShareStart(): boolean;
   playSound(url: string): void;
   stopSound(): void;
   applyMicAec(on: boolean): void;

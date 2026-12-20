@@ -25,3 +25,10 @@ export const isShareStopped = (status: string): boolean => status.indexOf(SHARE_
 
 /** The notice for such a status: how long it stays, and its one button (`again` opens the share picker). */
 export const shareStoppedNotice = (again: () => void) => ({ timeoutMs: SHARE_STOPPED_NOTICE_MS, action: { label: SHARE_STOPPED_ACTION, run: again } });
+
+/** 12.3.1 (desktop qml/AppCore.qml + wording.rs): a sound share that failed says why in a 12 s notice whose one button
+ *  opens the share picker again, not in a status line that passes in three seconds. */
+export const SOUND_FAILED_PREFIX = "Audio share failed";
+export const SOUND_FAILED_ACTION = "Pick sound";
+export const isSoundShareFailed = (status: string): boolean => status.indexOf(SOUND_FAILED_PREFIX) === 0;
+export const soundFailedNotice = (pick: () => void) => ({ timeoutMs: SHARE_STOPPED_NOTICE_MS, action: { label: SOUND_FAILED_ACTION, run: pick } });

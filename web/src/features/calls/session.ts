@@ -45,6 +45,8 @@ export interface Sess {
   screenAudio: MediaStreamTrack | null; // display-capture audio (published as the "music" slot)
   music: LocalAudioTrack | null;
   musicStop: (() => void) | null;
+  musicOwned: boolean; // 12.3.1 (shareSound.ts): the music slot's sound goes with the screen share
+  musicSrc: string; // 12.3.1: what the live music slot captures ("tab", a device id, "music"); "" = nothing
   sound: LocalAudioTrack | null;
   soundStop: (() => void) | null;
   timers: Array<ReturnType<typeof setInterval> | ReturnType<typeof setTimeout>>;

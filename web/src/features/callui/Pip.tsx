@@ -4,8 +4,11 @@
 // an open one re-raises it; the popped tile leaves the grid (session hide) and is never SFU-paused.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Icon, Slider, Menu, MenuItem } from "@/ui";
-import { getPref, setPref } from "@/core/prefs";
+import { Avatar, Icon, Slider, Menu, MenuItem, avatarSeed } from "@/ui";
+import { getPref, setPref, usePref } from "@/core/prefs";
+import { tileLabelRow, tilePicture } from "@/core/matrix/persona";
+import { personalNow, useOsTextPercent } from "@/ui/textSize";
+import { PREF_TEXT_SIZE } from "@/theme/personal";
 import { registerAuxWindow } from "@/core/winstate";
 import { setPopouts, setPopoutTiles } from "@/features/calls";
 import { act, getC, isShareTile, tileMxid, tileName, ui, useC, useCallUi, type PipEntry, type Tile } from "./store";
@@ -255,6 +258,31 @@ export function PipWindow({ entry, docWindow }: { entry: PipEntry; docWindow: bo
   }, [entry.tileId]);
   const stripOn = hov || intro || !!menuAt;
   const callRoom = useC("roomId");
+  // tile-avatars: the person as the call draws them NOW (their picture while the camera is off, a renamed person's new
+  // name), not the name copied when the window opened
+  const tiles = useC("tiles");
+  const owner = (tiles ?? []).find((t: Tile) => t.participant === entry.participant && !isShareTile(t));
+  const live = entry.isShare ? undefined : owner;
+  // a share's caption follows its owner's name too (review r1)
+  const name = owner ? tileName(owner) : entry.name;
+  // the shared tile rule on the window's own size (review r1: a fixed 72 px stayed small in a large pop-out); observed in
+  // the pop-out's own document (Document Picture-in-Picture)
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 360, h: 203 });
+  useEffect(() => {
+    const el = rootRef.current;
+    const RO = el?.ownerDocument.defaultView?.ResizeObserver;
+    if (!el || !RO) return;
+    const ro = new RO((es) => {
+      const r = es[0]?.contentRect;
+      if (r) setBox({ w: Math.round(r.width), h: Math.round(r.height) });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  usePref(PREF_TEXT_SIZE, "");
+  useOsTextPercent();
+  const pic = tilePicture(box.w, box.h, tileLabelRow(personalNow().size / 100)).d;
   // another surface (tile menu, nav strip) may have changed this person's dial meanwhile
   useEffect(() => {
     if (!stripOn) return;
@@ -262,17 +290,21 @@ export function PipWindow({ entry, docWindow }: { entry: PipEntry; docWindow: bo
     setMuted(act("mutedFor")(entry.participant, cat));
   }, [stripOn, entry.participant, cat]);
   return (
-    <div className={s.pip} onPointerEnter={() => setHov(true)} onPointerLeave={() => setHov(false)}>
+    <div ref={rootRef} className={s.pip} onPointerEnter={() => setHov(true)} onPointerLeave={() => setHov(false)}>
       <video ref={videoRef} className={s.video} autoPlay playsInline muted style={{ visibility: hasVideo ? "visible" : "hidden" }} />
       {!hasVideo && (
         <div className={s.empty}>
-          <Icon name={entry.isShare ? "monitor-symbolic" : "camera-video-symbolic"} size={36} color="var(--th-pip-empty-icon)" />
-          <span>{waiting ? "Waiting for video…" : `No video from ${entry.name} right now`}</span>
+          {live ? (
+            pic > 0 && <Avatar name={name} seed={avatarSeed(tileMxid(entry.participant))} imageSource={live.avatar || null} size={pic} />
+          ) : (
+            <Icon name={entry.isShare ? "monitor-symbolic" : "camera-video-symbolic"} size={36} color="var(--th-pip-empty-icon)" />
+          )}
+          <span>{waiting ? "Waiting for video…" : `No video from ${name} right now`}</span>
         </div>
       )}
       <div className={s.caption}>
         <PrestigeFor mxid={tileMxid(entry.participant)} roomId={callRoom} />
-        {entry.name}
+        {name}
         {entry.isShare ? " — stream" : ""}
       </div>
       <div className={s.strip} style={{ opacity: stripOn ? 1 : 0 }}>

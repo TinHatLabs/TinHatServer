@@ -18,7 +18,8 @@
 //   republishMembership()      "Never record me" flipped mid-call (DECISIONS D11)
 import { chordEndsHold, otherModifiers, pressStartsIn, pttPopupFocus, pttTextFocus } from "./pttChord";
 import { pttPopupOpened } from "./pttPopupHold";
-import { isShareStopped, shareStoppedNotice } from "./shareStopped";
+import { isShareStopped, isSoundShareFailed, shareStoppedNotice, soundFailedNotice } from "./shareStopped";
+import { isSoundStillShared, soundStillSharedNotice } from "./shareSound";
 import { create } from "zustand";
 import type { FeatureModule } from "@/core/registry";
 import { bus, toast } from "@/core/bus";
@@ -164,9 +165,11 @@ useCallStore.setState({
   refreshCameras: () => void engine.refreshCameras(),
   shareScreen: (o) => void engine.shareScreen(o),
   stopScreen: () => void engine.stopScreen(),
+  cancelShareStart: () => engine.cancelShareStart(),
   startMusicSource: (id) => void engine.startMusicSource(id),
   startMusic: (f) => void engine.startMusic(f),
   stopMusic: () => void engine.stopMusic(),
+  pickPendingShareAudio: (a: "none" | "browser") => engine.pickPendingShareAudio(a),
   // (media passes an optional hard cap in ms, e.g. 3000 for join sounds)
   playSound: ((u: string, maxMs?: number) => void engine.playSound(u, maxMs ?? 0)) as CallStore["playSound"],
   stopSound: () => void engine.stopSound(),
@@ -265,6 +268,10 @@ function install() {
     if (st.statusRev !== prev.statusRev && st.status && !st.fake && st.status !== st.lastError) {
       // a share that ended on its own: a notice with a way back, not a line that passes in three seconds
       if (isShareStopped(st.status)) toast(st.status, shareStoppedNotice(() => bus.emit("openSharePicker", {})));
+      // 12.3.1 (testvectors/share-sound stillShared): the screen share ended, the person's own sound goes on: a notice with Stop sound
+      else if (isSoundStillShared(st.status)) toast(st.status, soundStillSharedNotice(() => void engine.stopMusic()));
+      // 12.3.1 (desktop AppCore.qml): a failed sound share: 12 s, says why, its button leads back to the picker
+      else if (isSoundShareFailed(st.status)) toast(st.status, soundFailedNotice(() => bus.emit("openSharePicker", {})));
       else toast(st.status, { timeoutMs: 3000 });
     }
     if (st.errorRev !== prev.errorRev && st.lastError) toast(st.lastError, { kind: "error", timeoutMs: 6000 });

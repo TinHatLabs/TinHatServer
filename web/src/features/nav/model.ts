@@ -6,6 +6,7 @@
 // list + badge + room→space map) so the UI never shows a half-updated state. Recompute triggers
 // are coalesced to one per animation frame; every sync, state/tag/account-data/receipt change and
 // a 3 s participant tick while a call is visible re-run it.
+import { personIn } from "@/core/matrix/persona";
 import { create } from "zustand";
 import { sortRooms } from "./roomsort";
 export { sortRooms };
@@ -258,10 +259,11 @@ function wantMembers(room: Room): void {
 function memberName(room: Room, uid: string): string {
   const m = room.getMember(uid);
   if (!m) wantMembers(room);
-  return m?.name || room.client.getUser(uid)?.displayName || uid;
+  return m?.name || personIn(room.client, room, uid).name;
 }
+/** tile-avatars: the persona rule (core/matrix/persona.ts), shared with the call tiles and the member list. */
 function memberAvatar(room: Room, uid: string): string {
-  return room.getMember(uid)?.getMxcAvatarUrl() ?? "";
+  return personIn(room.client, room, uid).picture;
 }
 
 export function activityOf(room: Room): Activity | null {
@@ -401,11 +403,13 @@ export interface LiveRoster {
 }
 
 let liveRoster: LiveRoster | null = null;
+const rosterKey = (r: LiveRoster) => r.users.map((u) => `${u.mxid}\u0001${u.name}\u0001${u.avatar}`).join("\u0002");
 /** The calls engine's live SFU roster for the room we are IN (nav shows it instead of state). */
 export function setLiveRoster(r: LiveRoster | null): void {
   const same =
     (r === null && liveRoster === null) ||
-    (r && liveRoster && r.roomId === liveRoster.roomId && r.users.map((u) => u.mxid).join() === liveRoster.users.map((u) => u.mxid).join());
+    // tile-avatars: a changed name or picture is a change too (the strip under the room drew the old ones for the call)
+    (r && liveRoster && r.roomId === liveRoster.roomId && rosterKey(r) === rosterKey(liveRoster));
   liveRoster = r;
   if (!same) scheduleRefresh();
 }
@@ -441,7 +445,7 @@ function peerOf(room: Room, me: string, filed: string | undefined, membership: "
 function peerAvatar(c: MatrixClient, room: Room, peer: string): string {
   const m = room.getMember(peer);
   if (!m) wantMembers(room);
-  return m?.getMxcAvatarUrl() || c.getUser(peer)?.avatarUrl || "";
+  return personIn(c, room, peer).picture;
 }
 
 /** When the invite came (our own m.room.member event) — an invite's recency on the DM strip. */

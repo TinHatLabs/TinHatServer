@@ -255,3 +255,10 @@
   bottom: 0;
   z-index: 3;
 }
+
+/* 12.3.1 (testvectors/share-sound): the "Sharing sound: …" pill sits just above the phone bar (CallBar.module.css .soundPill) */
+.soundPillLine {
+  position: relative;
+  height: 0;
+  align-self: stretch;
+}

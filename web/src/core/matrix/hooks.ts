@@ -27,6 +27,7 @@
 //   useSpaces()                      joined spaces
 //   useSpaceChildren(spaceId)        SpaceChild[] from m.space.child (non-empty via only)
 //   useTimeline(roomId)              LOW-LEVEL live timeline + paginateBack (chat builds on it)
+import { memberStateOf, pictureFor } from "./persona";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ClientEvent,
@@ -184,7 +185,9 @@ function memberInfo(m: RoomMember): MemberInfo {
     userId: m.userId,
     name: m.name,
     rawName: m.rawDisplayName || m.userId,
-    avatarMxc: m.getMxcAvatarUrl() ?? null,
+    // tile-avatars: the persona rule — this member event's picture only (js-sdk's getMxcAvatarUrl falls back to a User
+    // object that, with presence off, still holds an old picture after a removal)
+    avatarMxc: pictureFor(memberStateOf({ getMember: () => m }, m.userId), null) || null,
     membership: m.membership ?? "leave",
     powerLevel: m.powerLevel,
     member: m,

@@ -134,6 +134,8 @@ export function installFakeCall(): void {
     startMusicSource: () => set({ musicPlaying: true }),
     startMusic: () => set({ musicPlaying: true }),
     stopMusic: () => set({ musicPlaying: false }),
+    pickPendingShareAudio: () => false,
+    cancelShareStart: () => false,
     stopSound: () => set({ soundPlaying: false }),
     applyMicAec: (on) => set({ micAec: on }),
     applyMicAgc: (on) => set({ micAgc: on }),

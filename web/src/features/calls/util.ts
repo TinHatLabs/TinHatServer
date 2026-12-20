@@ -1,6 +1,7 @@
 // util.ts — small helpers shared by the call engine (identities, base64, timers, names).
 import { MATRIX_ORIGIN } from "@/core/bearer";
 import { peekClient } from "@/core/matrix";
+import { personIn } from "@/core/matrix/persona";
 import { isRecorder as isRecorderAccount } from "@/core/server";
 import { mxidOf } from "./identity";
 
@@ -35,26 +36,19 @@ export function localpart(mxid: string): string {
   return mxid.replace(/^@/, "").split(":")[0] ?? mxid;
 }
 
-/** Display name of a user in a room (member name → profile → localpart). */
+/** Display name of a user in a room: the persona rule (core/matrix/persona.ts — member event → profile → localpart). */
 export function displayName(roomId: string | null | undefined, mxidOrIdentity: string): string {
   const mxid = mxidOf(mxidOrIdentity);
   const c = peekClient();
   const r = roomId ? c?.getRoom(roomId) : null;
-  const m = r?.getMember(mxid);
-  const n = m?.rawDisplayName || m?.name;
-  if (n && n !== mxid) return n;
-  const u = c?.getUser(mxid);
-  if (u?.displayName) return u.displayName;
-  return localpart(mxid);
+  return personIn(c, r, mxid).name;
 }
 
-/** Avatar mxc of a member ("" = none). */
+/** Avatar mxc of a member ("" = none): the persona rule (a removed picture never falls back to an older one). */
 export function avatarMxc(roomId: string | null | undefined, mxid: string): string {
   const c = peekClient();
   const r = roomId ? c?.getRoom(roomId) : null;
-  const m = r?.getMember(mxidOf(mxid));
-  const url = m?.getMxcAvatarUrl?.() ?? c?.getUser(mxidOf(mxid))?.avatarUrl ?? "";
-  return url || "";
+  return personIn(c, r, mxidOf(mxid)).picture;
 }
 
 /** "A", "A and B", "A, B and C". */

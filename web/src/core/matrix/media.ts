@@ -37,16 +37,9 @@ export interface MediaOpts {
 
 // ---- URLs ------------------------------------------------------------------------------------
 
-export function parseMxc(mxc: string | null | undefined): { server: string; mediaId: string } | null {
-  if (!mxc || !mxc.startsWith("mxc://")) return null;
-  const rest = mxc.slice(6);
-  const slash = rest.indexOf("/");
-  if (slash <= 0 || slash === rest.length - 1) return null;
-  const server = rest.slice(0, slash);
-  const mediaId = rest.slice(slash + 1).split(/[?#]/)[0]!;
-  if (!/^[A-Za-z0-9._:\-[\]]+$/.test(server) || !/^[A-Za-z0-9_-]+$/.test(mediaId)) return null;
-  return { server, mediaId };
-}
+export { parseMxc } from "./media-mxc";
+import { parseMxc } from "./media-mxc";
+import { forgetGlobalProfiles } from "./persona";
 
 /**
  * The authenticated HTTP URL for an mxc (needs `Authorization: Bearer` — not usable in <img>
@@ -76,18 +69,21 @@ const inflightBlobs = new Map<string, Promise<Blob>>();
  *  the allow-list (core/mediatype), never straight from the server's Content-Type. */
 export async function fetchMedia(mxc: string, opts: MediaOpts = {}): Promise<Blob> {
   const url = mxcHttpUrl(mxc, opts);
-  if (!url) throw new Error(`not an mxc url: ${mxc}`);
+  // tile-avatars: no session yet is not a failure of this picture (status -2: fetched again once a client is there)
+  if (!url) throw Object.assign(new Error(parseMxc(mxc) ? "media: no session yet" : `not an mxc url: ${mxc}`), { status: parseMxc(mxc) ? -2 : 404 });
   const hit = inflightBlobs.get(url);
   if (hit) return hit;
   const run = (async () => {
     const token = bearerAllowed(url) ? peekClient()?.getAccessToken() : undefined;
-    const r = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    const r = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).catch((e: unknown) => {
+      throw Object.assign(new Error(`media: ${(e as Error)?.message ?? e}`), { status: 0 }); // no answer: transient
+    });
     if (!r.ok) {
       // Some media (e.g. SVG, tiny images) have no thumbnail: use the original instead.
       if ((opts.width || opts.height) && (r.status === 400 || r.status === 404 || r.status === 415)) {
         return fetchMedia(mxc, {});
       }
-      throw new Error(`media ${r.status}`);
+      throw Object.assign(new Error(`media ${r.status}`), { status: r.status });
     }
     // H1 (security review 2026-10-26): the server's Content-Type is the uploader's choice — a blob of these bytes
     // (an object URL in an <img>, "Open image in new tab") must never be text/html or SVG in this origin
@@ -101,84 +97,17 @@ export async function fetchMedia(mxc: string, opts: MediaOpts = {}): Promise<Blo
   }
 }
 
-// ---- object-URL LRU --------------------------------------------------------------------------
-
-interface Entry {
-  url?: string;
-  bytes: number;
-  refs: number;
-  lastUsed: number;
-  promise: Promise<string>;
-  failed?: number; // time of failure (negative cache)
-}
-
-const MAX_ENTRIES = 400;
-const MAX_BYTES = 192 * 1024 * 1024;
-const FAIL_TTL = 60 * 1000;
-const lru = new Map<string, Entry>();
-let totalBytes = 0;
-
-function evict() {
-  if (lru.size <= MAX_ENTRIES && totalBytes <= MAX_BYTES) return;
-  const victims = [...lru.entries()].filter(([, e]) => e.refs === 0 && e.url).sort((a, b) => a[1].lastUsed - b[1].lastUsed);
-  for (const [k, e] of victims) {
-    if (lru.size <= MAX_ENTRIES && totalBytes <= MAX_BYTES) break;
-    URL.revokeObjectURL(e.url!);
-    totalBytes -= e.bytes;
-    lru.delete(k);
-  }
-}
-
-/** Drop every cached object URL (logout). */
-export function clearMediaCache(): void {
-  for (const e of lru.values()) if (e.url && e.refs === 0) URL.revokeObjectURL(e.url);
-  lru.clear();
-  totalBytes = 0;
-}
-
-function acquire(key: string, load: () => Promise<Blob>): { promise: Promise<string>; release: () => void } {
-  let e = lru.get(key);
-  if (e?.failed && Date.now() - e.failed > FAIL_TTL) {
-    lru.delete(key);
-    e = undefined;
-  }
-  if (!e) {
-    const entry: Entry = { bytes: 0, refs: 0, lastUsed: Date.now(), promise: Promise.resolve("") };
-    entry.promise = load().then(
-      (blob) => {
-        entry.url = URL.createObjectURL(blob);
-        entry.bytes = blob.size;
-        totalBytes += blob.size;
-        evict();
-        return entry.url;
-      },
-      (err: unknown) => {
-        entry.failed = Date.now();
-        throw err;
-      },
-    );
-    entry.promise.catch(() => undefined);
-    lru.set(key, entry);
-    e = entry;
-  }
-  const entry = e;
-  entry.refs++;
-  entry.lastUsed = Date.now();
-  let released = false;
-  return {
-    promise: entry.promise,
-    release: () => {
-      if (released) return;
-      released = true;
-      entry.refs = Math.max(0, entry.refs - 1);
-      entry.lastUsed = Date.now();
-      evict();
-    },
-  };
-}
+// ---- object-URL LRU: mediaCache.ts (pure; the retry rule) --------------------------------------
+import { acquire, cachedUrl, clearMediaCache, retryInMs, statusOf } from "./mediaCache";
+export { acquireKeyed, clearMediaCache, retryInMs } from "./mediaCache";
 
 function mediaKey(mxc: string, o: MediaOpts) {
   return `${mxc}|${o.width ?? ""}x${o.height ?? ""}|${o.method ?? ""}|${o.animated ? "a" : ""}`;
+}
+
+/** ms until a failed fetch of `mxc` at `opts` may be tried again (0 = now / never failed). */
+export function mxcRetryInMs(mxc: string, opts: MediaOpts = {}): number {
+  return retryInMs(mediaKey(mxc, opts));
 }
 
 /** Imperative: a referenced object URL for an mxc (call release() when done with it). */
@@ -189,31 +118,41 @@ export function acquireMxcUrl(mxc: string, opts: MediaOpts = {}): { promise: Pro
 /** React: object URL for an mxc (authenticated, cached, revoked when unused), or undefined. */
 /** Shared by both hooks: hold a reference to `key` while mounted; the URL state is tagged with its key. */
 function useAcquired(key: string, load: (() => Promise<Blob>) | null, what: string): string | undefined {
-  const cached = key ? lru.get(key)?.url : undefined;
+  const cached = key ? cachedUrl(key) : undefined;
   const [st, setSt] = useState<{ key: string; url?: string }>({ key, url: cached });
+  // tile-avatars: a failure is retried while the picture is on screen (persona retry delay), and a fetch that had no
+  // session yet runs again when the client is published — initials only while loading or when there is no picture
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!key || !load) {
       setSt({ key, url: undefined });
       return;
     }
     let alive = true;
+    let timer = 0;
+    let offClient: (() => void) | null = null;
     const h = acquire(key, load);
-    setSt({ key, url: lru.get(key)?.url });
+    setSt({ key, url: cachedUrl(key) });
     h.promise.then(
       (u) => {
         if (alive) setSt({ key, url: u });
       },
       (e: unknown) => {
-        if (alive) setSt({ key, url: undefined });
+        if (!alive) return;
+        setSt({ key, url: undefined });
         log.debug(`${what}: ${(e as Error)?.message ?? e}`);
+        if (statusOf(e) === -2) offClient = onClientChanged(() => alive && setAttempt((n) => n + 1));
+        else timer = window.setTimeout(() => alive && setAttempt((n) => n + 1), retryInMs(key) + 50);
       },
     );
     return () => {
       alive = false;
+      window.clearTimeout(timer);
+      offClient?.();
       h.release();
     };
     // `load` is derived from `key`
-  }, [key]);
+  }, [key, attempt]);
   if (!key) return undefined;
   // Never return the previous key's URL for one render after the source changed.
   return st.key === key ? st.url ?? cached : cached;
@@ -444,5 +383,7 @@ export async function uploadFile(
 
 // Signed out (or switched account): nothing cached may leak into the next session.
 onClientChanged(() => {
-  if (!peekClient()) clearMediaCache();
+  if (peekClient()) return;
+  clearMediaCache();
+  forgetGlobalProfiles();
 });

@@ -47,6 +47,7 @@ export const DEFAULTS: CallState & Omit<CallUiState, "setMaximized" | "setCollap
   cameraOn: false,
   sharing: false,
   musicPlaying: false,
+  musicOwned: false,
   soundPlaying: false,
   shareRecOnly: false,
   gameChat: false,

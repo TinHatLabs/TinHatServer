@@ -396,7 +396,8 @@ export function roomCall(roomId: string | null | undefined): RoomCall {
   const rev = useCallRev.getState().rev;
   const st = getCall();
   const ours = st.inCall && st.callRoomId === roomId;
-  const tilesKey = ours ? st.tiles.map((t) => t.participant).join("|") : "";
+  // tile-avatars: names and pictures are part of the key (a renamed person, a new picture rebuild the tiles)
+  const tilesKey = ours ? st.tiles.map((t) => `${t.participant}\u0001${t.name}\u0001${t.avatar}`).join("|") : "";
   const hit = cache.get(roomId);
   if (hit && hit.rev === rev && hit.tilesKey === tilesKey) return hit.v;
   let v: RoomCall;

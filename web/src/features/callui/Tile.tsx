@@ -20,6 +20,10 @@ import { words } from "@/features/calls/unmuteask";
 import s from "./Tile.module.css";
 import { PrestigeInRow } from "@/features/spaces/PrestigeInRow";
 import { getSession } from "@/core/matrix/session";
+import { cleanName, personIn, TILE_TAP_REVEAL_MS, tileLabelRow, tilePicture } from "@/core/matrix/persona";
+import { usePref } from "@/core/prefs";
+import { personalNow, useOsTextPercent } from "@/ui/textSize";
+import { PREF_TEXT_SIZE } from "@/theme/personal";
 
 export interface TileProps {
   tile: TileT;
@@ -54,10 +58,34 @@ function TileAvatar({ self, name, participant, avatar, size }: { self: boolean; 
   return <Avatar name={name} seed={avatarSeed(participant)} imageSource={avatar || null} size={size} />;
 }
 
+/** Your own tile: the engine's picture, which follows your member event in the call room like everyone else's
+ *  (tile-avatars: the profile's picture was preferred as a fallback and kept a removed picture on your own tile). */
 function SelfTileAvatar({ avatar, size }: { avatar: string; size: number }) {
-  const me = peekClient()?.getUserId() ?? "";
+  const c = peekClient();
+  const me = c?.getUserId() ?? "";
   const prof = useUserProfile(me || null);
-  return <Avatar name={prof.displayName || localpart(me)} seed={avatarSeed(me)} imageSource={avatar || prof.avatarUrl || null} size={size} />;
+  // my initials as the call room names me (a per-room name), else my profile's (review r1)
+  const callRoom = useC("roomId");
+  const room = callRoom ? c?.getRoom(callRoom) : null;
+  const here = room && me ? personIn(c, room, me) : null;
+  return <Avatar name={(here?.known ? here.name : "") || cleanName(prof.displayName) || localpart(me)} seed={avatarSeed(me)} imageSource={avatar || null} size={size} />;
+}
+
+/** tile-avatars: camera off, the picture nearly fills the tile (persona tilePicture: ~80 % of the shorter side, above
+ *  the label row, the same numbers on the desktop) with the speaking ring around the picture itself, so the cue stays
+ *  unmistakable next to a big face. */
+function TilePictureBox(p: { w: number; h: number; self: boolean; name: string; participant: string; avatar: string; levelId: string; muted: boolean }) {
+  // the label row grows with the person's text size (pref or the OS size it follows): the picture never sits on the name
+  usePref(PREF_TEXT_SIZE, "");
+  useOsTextPercent();
+  const { d, cy } = tilePicture(p.w, p.h, tileLabelRow(personalNow().size / 100));
+  if (d <= 0) return null; // a tile too small for a picture above its name shows the name only (the shared rule)
+  return (
+    <div className={s.picture} style={{ width: d, height: d, left: Math.round((p.w - d) / 2), top: cy - d / 2 }} data-tile-picture={d}>
+      <TileAvatar self={p.self} name={p.name} participant={p.participant} avatar={p.avatar} size={d} />
+      <PictureRing identity={p.levelId} muted={p.muted} />
+    </div>
+  );
 }
 
 export const Tile = memo(function Tile(p: TileProps) {
@@ -78,6 +106,17 @@ export const Tile = memo(function Tile(p: TileProps) {
   const cw = p.flow ? size.w : w;
   const ch = p.flow ? size.h : h;
   const [hov, setHov] = useState(false);
+  // asm-1232 (12.3.2): a touch screen has no hover: a tap on the tile shows ITS buttons for TILE_TAP_REVEAL_MS (each tap
+  // restarts it; also while the call's controls are hidden). A finger is no hover (it would flash them at every touch).
+  const [tapShown, setTapShown] = useState(false);
+  const tapTimer = useRef(0);
+  const tapReveal = () => {
+    window.clearTimeout(tapTimer.current);
+    setTapShown(true);
+    tapTimer.current = window.setTimeout(() => setTapShown(false), TILE_TAP_REVEAL_MS);
+  };
+  // keyboard focus inside the tile reveals its buttons like a hover (review r3: hidden quiet buttons stay tabbable)
+  const [kbd, setKbd] = useState(false);
   const [nat, setNat] = useState<{ w: number; h: number }>(() => {
     const t = tile as TileT & { vidW?: number; vidH?: number };
     return { w: t.vidW || 0, h: t.vidH || 0 };
@@ -314,7 +353,13 @@ export const Tile = memo(function Tile(p: TileProps) {
   // ---- buttons ----
   const btnShown = (minW: number, minH = 60) => cw > minW && ch > minH;
   const chromeOn = p.chrome || p.mobile;
-  const btnOpacity = (on: boolean) => (!chromeOn ? 0 : hov || on ? 1 : 0.5);
+  // tile-avatars: a tile showing a picture keeps its buttons for its own hover or keyboard focus (at half strength they
+  // sat on the face whenever the call's controls showed; the picture now nearly fills every tile size). Review r2: a
+  // hidden quiet button can't be clicked either. asm-1232: on touch screens and phones too (they sat on the faces
+  // there): a tap on the tile shows them (tapShown), as on the desktop (TileTapReveal.qml).
+  const quietButtons = !hasFrame && !share;
+  const btnOpacity = (on: boolean) => (!chromeOn && !tapShown ? 0 : hov || kbd || tapShown || on ? 1 : quietButtons ? 0 : 0.5);
+  const btnChrome = (on = false) => (!!chromeOn || tapShown) && (!quietButtons || hov || kbd || tapShown || on);
   const waveVisible = cw > 120;
   // Native reserves a fixed 60 px for glyphs + 70 px for the zoom pill (Main.qml:6660), so "alex" elides
   // to "al…" on a 212 px strip tile that has neither (docs/native-bugs/callui.md). The web reserves what
@@ -339,7 +384,6 @@ export const Tile = memo(function Tile(p: TileProps) {
         // the motion switch is off (tokens.css)
         transition: p.animate && !p.hidden ? ["left", "top", "width", "height"].map((k) => `${k} var(--th-dur-long) cubic-bezier(0.33,1,0.68,1)`).join(", ") : "none",
       };
-  const avatarSize = Math.max(56, Math.min(320, Math.round(Math.min(ch * 0.55, cw * 0.42))));
   const lp = useRef<number>(0);
   const lpFired = useRef(false);
   // Pad QOL (2026-10-31): full screen for a share on a phone (fullscreen.ts: element → iPhone's video player → fill)
@@ -391,6 +435,7 @@ export const Tile = memo(function Tile(p: TileProps) {
     };
   }, []);
   useEffect(() => () => window.clearTimeout(lp.current), []);
+  useEffect(() => () => window.clearTimeout(tapTimer.current), []);
 
   return (
     <div
@@ -398,8 +443,16 @@ export const Tile = memo(function Tile(p: TileProps) {
       className={`${s.tile} ${p.flow ? s.flow : ""} ${p.hidden ? s.hiddenTile : ""} ${fsh?.mode === "fill" ? s.fill : fsh?.mode === "element" ? s.fsEl : ""}`}
       style={rootStyle}
       data-tile={tile.id}
-      onPointerEnter={() => setHov(true)}
+      onPointerEnter={(e) => e.pointerType !== "touch" && setHov(true)}
       onPointerLeave={() => setHov(false)}
+      onPointerUp={(e) => {
+        // a long press opened the menu instead (lpFired is reset at touchend, after this)
+        if (e.pointerType === "touch" && !lpFired.current) tapReveal();
+      }}
+      onFocus={(e) => setKbd(e.target instanceof HTMLElement && e.target.matches(":focus-visible"))}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKbd(false);
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         openMenu({ x: e.clientX, y: e.clientY });
@@ -434,7 +487,7 @@ export const Tile = memo(function Tile(p: TileProps) {
               <span>Waiting for the first frame…</span>
             </div>
           ) : (
-            <TileAvatar self={self} name={name} participant={tile.participant} avatar={tile.avatar} size={p.flow ? Math.max(56, Math.min(160, Math.round(Math.min(size.h * 0.55, size.w * 0.42)))) : avatarSize} />
+            <TilePictureBox w={cw} h={ch} self={self} name={name} participant={tile.participant} avatar={tile.avatar} levelId={levelId} muted={self ? false : isMuted} />
           ))}
         <video ref={videoRef} className={s.video} style={{ ...videoStyle, visibility: hasFrame ? "visible" : "hidden" }} autoPlay playsInline muted />
       </div>
@@ -531,7 +584,7 @@ export const Tile = memo(function Tile(p: TileProps) {
           icon={p.selfPipMode === "pip" ? "view-fullscreen-symbolic" : "view-restore-symbolic"}
           tip={p.selfPipMode === "pip" ? "Show my camera as a normal tile" : "Shrink my camera into a corner"}
           opacity={btnOpacity(false)}
-          chrome={!!chromeOn}
+          chrome={btnChrome()} tab={!!chromeOn}
           onClick={() => setSelfViewMode(p.selfPipMode === "pip" ? "grid" : "pip")}
         />
       )}
@@ -541,10 +594,10 @@ export const Tile = memo(function Tile(p: TileProps) {
       )}
       {/* desktop layouts: Full screen on a share (the desktop app's CallIsland ⛶ at the same slot) */}
       {!self && !p.fake && share && !p.mobile && btnShown(370) && (
-        <TileBtn tileW={cw} right={210} icon={isFs ? "view-restore-symbolic" : "view-fullscreen-symbolic"} tip={isFs ? "Leave full screen" : "Full screen"} on={isFs} opacity={btnOpacity(isFs)} chrome={!!chromeOn} onClick={toggleFs} />
+        <TileBtn tileW={cw} right={210} icon={isFs ? "view-restore-symbolic" : "view-fullscreen-symbolic"} tip={isFs ? "Leave full screen" : "Full screen"} on={isFs} opacity={btnOpacity(isFs)} chrome={btnChrome(isFs)} tab={!!chromeOn} onClick={toggleFs} />
       )}
       {!self && !p.fake && !(share && p.mobile) && btnShown(80) && (
-        <TileBtn tileW={cw} right={6} icon="window-new" tip="Pop out into its own window" opacity={btnOpacity(false)} chrome={!!chromeOn} onClick={() => openPip(tile)} />
+        <TileBtn tileW={cw} right={6} icon="window-new" tip="Pop out into its own window" opacity={btnOpacity(false)} chrome={btnChrome()} tab={!!chromeOn} onClick={() => openPip(tile)} />
       )}
       {!self && btnShown(80) && (
         <TileBtn tileW={cw}
@@ -552,7 +605,7 @@ export const Tile = memo(function Tile(p: TileProps) {
           icon="layer-visible-off-symbolic"
           tip={share ? "Hide this screen share (they keep sharing) — remembered for future calls" : "Hide this tile (they stay in the call) — remembered for future calls"}
           opacity={btnOpacity(false)}
-          chrome={!!chromeOn}
+          chrome={btnChrome()} tab={!!chromeOn}
           onClick={() => hideTileRemember(tile)}
         />
       )}
@@ -562,7 +615,7 @@ export const Tile = memo(function Tile(p: TileProps) {
           icon="monitor-symbolic"
           tip={streamMenu ? undefined : "Stream controls (quality · volume · mute)"}
           opacity={btnOpacity(!!streamMenu)}
-          chrome={!!chromeOn}
+          chrome={btnChrome(!!streamMenu)} tab={!!chromeOn}
           onClick={(el) => setStreamMenu(streamMenu ? null : el)}
         />
       )}
@@ -573,7 +626,7 @@ export const Tile = memo(function Tile(p: TileProps) {
           tip={p.pinned ? "Unpin" : "Pin as the main view"}
           on={p.pinned}
           opacity={btnOpacity(p.pinned)}
-          chrome={!!chromeOn}
+          chrome={btnChrome(p.pinned)} tab={!!chromeOn}
           onClick={() => ui().set({ pinned: p.pinned ? null : tile.id })}
         />
       )}
@@ -584,7 +637,7 @@ export const Tile = memo(function Tile(p: TileProps) {
           tip={ui().listen.includes(tile.id) ? "Listening — click to stop" : p.watched ? "You hear this stream (you're watching it)" : "Listen to this stream"}
           on={p.watched}
           opacity={btnOpacity(p.watched)}
-          chrome={!!chromeOn}
+          chrome={btnChrome(p.watched)} tab={!!chromeOn}
           onClick={() => toggleListen(tile.id)}
         />
       )}
@@ -594,7 +647,7 @@ export const Tile = memo(function Tile(p: TileProps) {
           icon="overflow-menu-symbolic"
           tip="More — their volume, pull aside…"
           opacity={btnOpacity(false)}
-          chrome={!!chromeOn}
+          chrome={btnChrome()} tab={!!chromeOn}
           onClick={(el) => {
             const r = el.getBoundingClientRect();
             openMenu({ x: r.left, y: r.bottom, width: 0, height: 0 });
@@ -672,7 +725,15 @@ function EchoChip({ name, lag, room }: { name: string; lag: number; room: boolea
   );
 }
 
-function TileBtn(p: { right: number; tileW: number; icon: string; tip?: string; on?: boolean; opacity: number; chrome: boolean; onClick: (el: HTMLElement) => void }) {
+// asm-1232: where the latest press began. A hidden tile button takes no pointer events, so a tap on it presses the
+// tile (which shows the buttons); the browser then hit-tests the tap's click again after its pointerup, which by then
+// lands on the now-live button. A button's click therefore counts only if the press began on that button. (A per-
+// button "pressed" flag can't do this: a touch pointer leaves the button between its pointerup and its click.)
+let lastPressTarget: EventTarget | null = null;
+if (typeof window !== "undefined") window.addEventListener("pointerdown", (e) => (lastPressTarget = e.target), { capture: true });
+const pressBeganIn = (el: HTMLElement) => lastPressTarget instanceof Node && el.contains(lastPressTarget);
+
+function TileBtn(p: { right: number; tileW: number; icon: string; tip?: string; on?: boolean; opacity: number; chrome: boolean; tab?: boolean; onClick: (el: HTMLElement) => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const touch = useIsTouch();
   useTip(ref, p.chrome ? p.tip : undefined);
@@ -687,10 +748,11 @@ function TileBtn(p: { right: number; tileW: number; icon: string; tip?: string; 
       aria-label={p.tip}
       className={`${s.tbtn} ${p.on ? s.tbtnOn : ""}`}
       style={{ right: `calc(${right}px + var(--fs-safe-right, 0px))`, opacity: p.opacity, pointerEvents: p.chrome ? "auto" : "none" }}
-      tabIndex={p.chrome ? 0 : -1}
+      tabIndex={(p.tab ?? p.chrome) ? 0 : -1}
       onClick={(e) => {
         e.stopPropagation();
-        p.onClick(e.currentTarget);
+        // asm-1232: a tap on a HIDDEN button only shows the buttons (see lastPressTarget); keyboard: detail 0
+        if (e.detail === 0 || pressBeganIn(e.currentTarget)) p.onClick(e.currentTarget);
       }}
     >
       <Icon name={p.icon} size={16} color={p.on ? "var(--th-tile-button-icon-active)" : "var(--th-tile-button-icon)"} />
@@ -727,7 +789,7 @@ function levelFor(identity: string): number {
 
 /** The speaking ring (GPU.md §2.7): lit on a speaking edge (a 450 ms off-hold) while the window is focused; static —
  *  unlit — while it isn't (the engine's level loop stops then, and the ring ignores any level). */
-function Frame({ identity, self, muted }: { identity: string; self: boolean; muted: boolean }) {
+function useSpeakingLit(identity: string, muted: boolean): boolean {
   const [lit, setLit] = useState(false);
   useEffect(() => {
     let off = 0;
@@ -756,7 +818,18 @@ function Frame({ identity, self, muted }: { identity: string; self: boolean; mut
       window.clearTimeout(off);
     };
   }, [identity, muted]);
+  return lit;
+}
+
+function Frame({ identity, self, muted }: { identity: string; self: boolean; muted: boolean }) {
+  const lit = useSpeakingLit(identity, muted);
   return <div className={s.frame} style={{ border: lit ? "3px solid var(--th-tile-ring-speaking)" : self ? "2px solid var(--th-tile-ring-own)" : "1px solid var(--th-tile-ring)" }} />;
+}
+
+/** tile-avatars: the speaking ring around a camera-off picture: the same cue, colour and width as the tile's frame. */
+function PictureRing({ identity, muted }: { identity: string; muted: boolean }) {
+  const lit = useSpeakingLit(identity, muted);
+  return <span className={s.pictureRing} style={{ opacity: lit ? 1 : 0 }} aria-hidden />;
 }
 
 /** GPU.md §2.7: the bars move on level changes (≤ 10 updates/s, a short ease that stops at rest) only while the

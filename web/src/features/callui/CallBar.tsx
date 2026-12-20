@@ -24,6 +24,8 @@ import { nativeShareOn } from "@/features/native";
 import { useIsTouch } from "@/core/device";
 import { BAR_CELL, BAR_SEP, MIN_SCALE_MOUSE, MIN_SCALE_TOUCH, barFit, foldKeeps } from "./barfit";
 import s from "./CallBar.module.css";
+import { fillSound, pillShown, screenTipSaysSoundKeepsGoing, SHARE_SOUND_WORDS } from "@/features/calls/shareSound";
+import { SHARE_AUDIO_WORDS } from "@/features/calls/shareAudio";
 import { pttKeys } from "@/actions/shortcutsStore";
 
 export type BarSlot = "statusLeft" | "statusRight" | "controls" | "phoneStrip";
@@ -62,6 +64,7 @@ export function CallBar({ roomId, mobile }: { roomId: string; mobile?: boolean }
   const shareRecOnly = useC("shareRecOnly");
   const musicPlaying = useC("musicPlaying");
   const musicSourceName = useC("musicSourceName");
+  const musicOwned = useC("musicOwned");
   const localAfk = useC("localAfk");
   const hangingUp = useC("hangingUp");
   const hear = useC("hear");
@@ -287,7 +290,11 @@ export function CallBar({ roomId, mobile }: { roomId: string; mobile?: boolean }
           pressed={sharing}
           menuName="Screen share settings"
           icon="video-display-brightness-symbolic"
-          tip={sharing ? `Stop sharing${shareRecOnly ? " (recording only)" : ""} — ▴ for preview & options` : "Share your screen…"}
+          tip={sharing
+            // 12.3.1 (testvectors/share-sound): with the person's own sound going out, the stop leaves it running: say so
+            ? (screenTipSaysSoundKeepsGoing(sharing, musicPlaying ? (musicOwned ? "screen" : "own") : null) ? SHARE_SOUND_WORDS.screenTipKeepsGoing
+               : `Stop sharing${shareRecOnly ? " (recording only)" : ""} — ▴ for preview & options`)
+            : "Share your screen…"}
           active={sharing}
           hasMenu
           menuOpen={streamPop}
@@ -514,6 +521,7 @@ export function CallBar({ roomId, mobile }: { roomId: string; mobile?: boolean }
 
   return (
     <div ref={wrapRef} className={s.wrapLine}>
+      {inCall && pillShown(musicPlaying, sharing) && <SoundPill label={musicSourceName || SHARE_AUDIO_WORDS.tabAudio} />}
       <div
         className={`${s.bar} ${shown || mobile ? s.shown : ""}`}
         style={{ transform: `${shown || mobile ? "" : "translateY(10px) "}scale(${scale})` }}
@@ -729,6 +737,18 @@ function MutedBubble({ ptt }: { ptt: boolean }) {
       >
         ✕
       </span>
+    </div>
+  );
+}
+
+/** 12.3.1 (testvectors/share-sound): sound going out without a screen share is always shown, by name, with a one-press
+ *  Stop (the desktop's CallIsland soundPillLine). */
+export function SoundPill({ label }: { label: string }) {
+  return (
+    <div className={s.soundPill} data-testid="share-sound-pill" role="status">
+      <Icon name="audio-speakers-symbolic" size={16} color="var(--th-callbar-popover-fg)" />
+      <span className={s.soundPillText}>{fillSound(SHARE_SOUND_WORDS.pill, label)}</span>
+      <Button icon="media-playback-stop-symbolic" text={SHARE_SOUND_WORDS.pillStop} aria-label={fillSound(SHARE_SOUND_WORDS.pillStopName, label)} onClick={() => act("stopMusic")()} />
     </div>
   );
 }

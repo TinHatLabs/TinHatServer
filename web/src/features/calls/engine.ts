@@ -40,8 +40,10 @@ import { leaveHold, pttToggled } from "./micMode";
 import { meterWhyOf } from "@/features/settings/meterHint";
 import { startNote } from "./callannounce";
 import { getSession, ensureWritable, CALL_MEMBER_STATE_EVENTS, getState, sendState, peekClient, fetchMedia, acquireMxcUrl, onClientChanged } from "@/core/matrix";
+import { mxcRetryInMs } from "@/core/matrix/media";
+import { TILE_PICTURE_FETCH, classifyFailure, forgetGlobalProfiles, knownGlobalProfile, memberStateOf, noteGlobalProfile, retryDelaySeconds } from "@/core/matrix/persona";
 import { holdsTabLock } from "@/core/matrix/client";
-import { RoomStateEvent, type MatrixClient, type MatrixEvent } from "matrix-js-sdk";
+import { RoomMemberEvent, RoomStateEvent, type MatrixClient, type MatrixEvent } from "matrix-js-sdk";
 import { CryptoEvent } from "matrix-js-sdk/lib/crypto-api/index.js";
 import { apiAuthHeaders } from "@/core/api";
 import { FOREIGN_SOUND_NOTE } from "@/core/clipurl";
@@ -98,6 +100,7 @@ import { LinkWatch, linkOf, NOT_CONNECTED_ERR, PUBLISH_TIMEOUT_MS, SHARE_NOT_CON
 import { companions, foldCompanions } from "./companions";
 import { setCallAudioSession } from "@/core/sounds";
 import { SHARE_AUDIO_WORDS, shareStartStatus } from "./shareAudio";
+import { boundedConfirm, fillSound, onScreenEnd, onShareStart, SHARE_SOUND_WORDS, type Owner } from "./shareSound";
 import { releaseMicForCall } from "@/core/micyield";
 import type { Stamp } from "./envclock";
 // Tin Hat apps (bridge 2): the phone's native device does the call — Join goes to the app, never this engine
@@ -259,26 +262,78 @@ function releaseCallLock() {
 
 // ---- tiles ------------------------------------------------------------------------------------------------
 
-// Tile avatars are object URLs (contract: "mxc→object URL", authenticated media), held for the call.
-const avatarUrls = new Map<string, { url: string; release: () => void }>();
+// Tile avatars are object URLs (contract: "mxc→object URL", authenticated media), held for the call. tile-avatars
+// (2026-12-17): the picture is the persona rule's (util.avatarMxc: the call room's member event), fetched ONCE per picture
+// at the tiles' size (TILE_PICTURE_FETCH: sharp at every tile size; it was a 96 px thumbnail drawn up to 320 px). A new
+// picture is a new key (the old one is released at the next rebuild that no longer uses it); a failed fetch is retried
+// after the persona delay and the tiles rebuilt, never left as initials for the rest of the call.
+const avatarUrls = new Map<string, { url: string; release: () => void; failed?: boolean }>();
+let avatarUsed: Set<string> | null = null;
+let avatarRetryTimer = 0;
+let avatarRetryAt = 0;
+/** One timer at the EARLIEST deadline (review r1: a 600 s wait for one picture held back another's 2 s retry). Each
+ *  rebuild re-arms it from the pictures still failing and in use (sweepAvatars). */
+function scheduleAvatarRetry(ms: number) {
+  const at = Date.now() + ms + 50;
+  if (avatarRetryTimer && avatarRetryAt <= at) return;
+  window.clearTimeout(avatarRetryTimer);
+  avatarRetryAt = at;
+  avatarRetryTimer = window.setTimeout(() => {
+    avatarRetryTimer = 0;
+    avatarRetryAt = 0;
+    rebuildTiles();
+  }, ms + 50);
+}
 function tileAvatar(roomId: string, mxid: string): string {
   const mxc = avatarMxc(roomId, mxid);
   if (!mxc) return "";
+  avatarUsed?.add(mxc);
   const hit = avatarUrls.get(mxc);
-  if (hit) return hit.url;
-  const a = acquireMxcUrl(mxc, { width: 96, height: 96, method: "crop" });
-  const entry = { url: "", release: a.release };
+  if (hit && !hit.failed) return hit.url;
+  if (hit) {
+    const wait = mxcRetryInMs(mxc, TILE_PICTURE_FETCH);
+    if (wait > 0) {
+      scheduleAvatarRetry(wait);
+      return "";
+    }
+    hit.release();
+    avatarUrls.delete(mxc);
+  }
+  const a = acquireMxcUrl(mxc, TILE_PICTURE_FETCH);
+  const entry: { url: string; release: () => void; failed?: boolean } = { url: "", release: a.release };
   avatarUrls.set(mxc, entry);
-  a.promise
-    .then((u) => {
+  a.promise.then(
+    (u) => {
       if (avatarUrls.get(mxc) !== entry) return;
       entry.url = u;
       rebuildTiles();
-    })
-    .catch(() => undefined);
+    },
+    () => {
+      if (avatarUrls.get(mxc) !== entry) return;
+      entry.failed = true;
+      scheduleAvatarRetry(mxcRetryInMs(mxc, TILE_PICTURE_FETCH));
+    },
+  );
   return "";
 }
+/** After a rebuild: release the pictures no tile uses any more (a changed or removed picture, someone who left). */
+function sweepAvatars(used: Set<string>) {
+  for (const [mxc, e] of avatarUrls) {
+    if (used.has(mxc)) continue;
+    e.release();
+    avatarUrls.delete(mxc);
+  }
+  // nothing failing is in use any more: drop the timer (a removed picture's long wait must not linger)
+  if (avatarRetryTimer && ![...avatarUrls.values()].some((e) => e.failed)) {
+    window.clearTimeout(avatarRetryTimer);
+    avatarRetryTimer = 0;
+    avatarRetryAt = 0;
+  }
+}
 function releaseAvatars() {
+  window.clearTimeout(avatarRetryTimer);
+  avatarRetryTimer = 0;
+  avatarRetryAt = 0;
   for (const e of avatarUrls.values()) e.release();
   avatarUrls.clear();
 }
@@ -305,6 +360,93 @@ export function pickCamera(tileId: string): void {
 export function rebuildTiles(): void {
   const s = sess();
   if (!s) return;
+  const used = new Set<string>();
+  avatarUsed = used;
+  try {
+    buildTiles(s);
+  } finally {
+    avatarUsed = null;
+  }
+  sweepAvatars(used);
+  fetchMissingProfiles(s);
+}
+
+/** Review r1: a participant whose member event in the call room isn't loaded yet gets their GLOBAL profile from the
+ *  server instead of whatever the SDK's User object carries (another room's picture); the tiles show initials until it,
+ *  or the member event, arrives. Review r2/r3: myself included; the answer rebuilds whatever call is current; a failure is
+ *  retried per person after the persona delay (403/404 = permanent, 600 s), on its own timer; everything belongs to one
+ *  call view (`profileGen`): a request still out when the view closes neither blocks the next call's request nor brings
+ *  back a closed call's backoff, and an answer for a client that has gone is dropped. */
+const profileAsked = new Set<string>();
+const profileFails = new Map<string, { attempts: number; at: number }>();
+let profileGen = 0;
+let profileRetryTimer = 0;
+let profileRetryAt = 0;
+function scheduleProfileRetry(at: number): void {
+  if (profileRetryTimer && profileRetryAt <= at) return;
+  window.clearTimeout(profileRetryTimer);
+  profileRetryAt = at;
+  profileRetryTimer = window.setTimeout(() => {
+    profileRetryTimer = 0;
+    profileRetryAt = 0;
+    rebuildTiles();
+  }, Math.max(0, at - Date.now()) + 50);
+}
+function fetchMissingProfiles(s: Sess): void {
+  const c = peekClient();
+  if (!c) return;
+  const viewer = c.getUserId() ?? "";
+  if (!viewer) return;
+  const room = c.getRoom(s.roomId);
+  const ids = new Set<string>([viewer]);
+  for (const p of s.room.remoteParticipants.values()) {
+    if (isRecorder(p.identity)) continue;
+    const uid = mxidOf(p.identity);
+    if (uid) ids.add(uid);
+  }
+  const now = Date.now();
+  const gen = profileGen;
+  for (const uid of ids) {
+    const key = `${viewer}\n${uid}`;
+    if (profileAsked.has(key) || knownGlobalProfile(viewer, uid) || memberStateOf(room, uid)) continue;
+    const fail = profileFails.get(key);
+    if (fail && fail.at > now) {
+      scheduleProfileRetry(fail.at);
+      continue;
+    }
+    profileAsked.add(key);
+    c.getProfileInfo(uid).then(
+      (r) => {
+        if (gen !== profileGen || peekClient() !== c) return;
+        profileAsked.delete(key);
+        profileFails.delete(key);
+        noteGlobalProfile(viewer, uid, { avatar_url: r.avatar_url, displayname: r.displayname });
+        rebuildTiles();
+      },
+      (err: unknown) => {
+        if (gen !== profileGen || peekClient() !== c) return;
+        profileAsked.delete(key);
+        const st = (err as { httpStatus?: unknown })?.httpStatus;
+        const kind = classifyFailure(typeof st === "number" ? st : 0);
+        const attempts = (profileFails.get(key)?.attempts ?? 0) + 1;
+        const at = Date.now() + retryDelaySeconds(kind, attempts) * 1000;
+        profileFails.set(key, { attempts, at });
+        scheduleProfileRetry(at);
+      },
+    );
+  }
+}
+function releaseProfileRetry(): void {
+  profileGen++;
+  window.clearTimeout(profileRetryTimer);
+  profileRetryTimer = 0;
+  profileRetryAt = 0;
+  profileFails.clear();
+  profileAsked.clear();
+  forgetGlobalProfiles();
+}
+
+function buildTiles(s: Sess): void {
   const st = getCall();
   const tiles: Tile[] = [];
   const recOnlyFlags: Record<string, [boolean, boolean]> = {};
@@ -1858,6 +2000,25 @@ function enforceShareBox(s: Sess, box: { w: number; h: number }) {
 /** Bumped by every share start AND stop: a start still in the picker / publish stands down (Astra 5). */
 let shareOp = 0;
 
+/** 12.3.1 (testvectors/share-sound): the share start on its way (Start pressed, its video not out yet) and the sound picked
+ *  for it since: a pick in the share popover meanwhile replaces the pressed one ("No audio" = none). The share reads it
+ *  once its video is out: a sound the person deselected is never sent. */
+let pendingShareAudio: { op: number; audio: ShareOptions["audio"]; asked: ShareOptions["audio"] } | null = null;
+/** rel-0325: the starting share's own "stop every track the picker gave" (see cancelShareStart) */
+let pendingShareDrop: { op: number; drop: () => void } | null = null;
+export function pickPendingShareAudio(audio: "none" | "browser"): boolean {
+  if (!pendingShareAudio) return false;
+  // the browser's audio comes only with the picker's tracks: a share that didn't ask for it can't get it now
+  if (audio === "browser" && pendingShareAudio.asked !== "browser") return false;
+  pendingShareAudio.audio = audio;
+  return true;
+}
+/** Ends this start's pending pick (a newer start's is left alone). */
+function unpendShare(op: number): void {
+  if (pendingShareAudio?.op === op) pendingShareAudio = null;
+  if (pendingShareDrop?.op === op) pendingShareDrop = null;
+}
+
 export async function shareScreen(opts: ShareOptions = {}): Promise<void> {
   const s = sess();
   if (!s) return;
@@ -1882,10 +2043,11 @@ export async function shareScreen(opts: ShareOptions = {}): Promise<void> {
   }
   const op = ++shareOp; // taken BEFORE any await: a Stop from here on cancels this start
   const superseded = () => op !== shareOp || !live(s);
+  pendingShareAudio = { op, audio: opts.audio, asked: opts.audio }; // 12.3.1
   if (s.screen) {
     // "Change what you're sharing…": a new pick, then replace the track (re-prompts).
     await takeDownScreen(s, true);
-    if (superseded()) return;
+    if (superseded()) return unpendShare(op);
   }
   setStatus("Preparing screen share…");
   if (opts.quality) applyShareQualityPref(opts.quality.w, opts.quality.h, opts.quality.fps, opts.quality.kbps, false);
@@ -1896,7 +2058,7 @@ export async function shareScreen(opts: ShareOptions = {}): Promise<void> {
   const lease = leases.take("screen", s);
   if (!lease) {
     watchRefuses();
-    return;
+    return unpendShare(op);
   }
   const SUPERSEDED = "superseded";
   let stream!: MediaStream;
@@ -1904,6 +2066,8 @@ export async function shareScreen(opts: ShareOptions = {}): Promise<void> {
   let fit!: { w: number; h: number };
   let track!: LocalVideoTrack;
   const dropStream = () => stream?.getTracks().forEach((t) => t.stop());
+  pendingShareDrop = { op, drop: dropStream }; // (rel-0325: cancelShareStart)
+  let picked: ShareOptions["audio"] = opts.audio;
   try {
     try {
       await screenFlow(lease, {
@@ -1938,6 +2102,12 @@ export async function shareScreen(opts: ShareOptions = {}): Promise<void> {
       });
     } catch (e) {
       dropStream();
+      // 12.3.1: the share is this call's (s, its lease): answered after a Leave (and maybe a join of another call), nothing
+      // started (the lease's revoke stopped the picker's tracks); the person is told (testvectors/share-sound)
+      if (callChangedUnder(s)) {
+        if (op === shareOp) setStatus(SHARE_SOUND_WORDS.shareCallChanged); // (never over a newer share's words)
+        return;
+      }
       // 12.1.13 (reconnect-wedge): a publish that timed out has already ended the call (its status first), and still
       // says why the share didn't start: "Share failed: the call isn't connected" (the desktop's words and order)
       // (only this share's own call: never over a newer share, a newer call or a join that runs since; Astra r3)
@@ -1949,14 +2119,17 @@ export async function shareScreen(opts: ShareOptions = {}): Promise<void> {
       else if (!(e instanceof Revoked) && errText(e) !== SUPERSEDED && !superseded()) setStatus(`Share failed: ${errText(e)}`);
       return;
     }
+    picked = pendingShareAudio?.op === op ? pendingShareAudio.audio : opts.audio; // 12.3.1: the last pick
     if (superseded() || s.screen || !lease.commit()) {
       // A stop / newer share / hang-up / Watch press happened while this one published: it must not stay live.
+      dropStream(); // 12.3.1: silenced here first, then taken out of the call
       await s.room.localParticipant.unpublishTrack(track, true).catch(() => undefined);
-      dropStream();
+      if (callChangedUnder(s) && op === shareOp) setStatus(SHARE_SOUND_WORDS.shareCallChanged); // 12.3.1
       return;
     }
   } finally {
     lease.done();
+    unpendShare(op);
   }
   s.screen = track;
   enforceShareBox(s, fit);
@@ -1967,18 +2140,47 @@ export async function shareScreen(opts: ShareOptions = {}): Promise<void> {
     }
   });
   patch({ sharing: true, shareRecOnly: !!opts.recordingOnly || getCall().shareRecOnly });
-  const at = stream.getAudioTracks()[0];
+  // 12.3.1 (testvectors/share-sound): the last pick since Start (read above, before the lease was let go)
+  let at: MediaStreamTrack | undefined = stream.getAudioTracks()[0];
+  if (at && picked === "none") {
+    at.stop(); // deselected while the share started: never sent
+    stream.removeTrack(at);
+    at = undefined;
+  }
   if (at) {
     s.screenAudio = at;
     patch({ musicSourceName: SHARE_AUDIO_WORDS.tabAudio }); // A06.3: the preview names what is sent
     const mop = ++musicOp;
-    void publishMusicTrack(at, "share audio", undefined, s, mop).catch((e) => setStatus(`Audio share failed: ${errText(e)}`));
+    ownedOp = mop;
+    // 12.3.1 (testvectors/share-sound): started only now that the video is out, and owned by this share (ends with it)
+    void publishMusicTrack(at, "share audio", undefined, s, mop, true, "tab").catch((e) => setStatus(`Audio share failed: ${errText(e)}`));
   }
-  else if (opts.audio === "device" && opts.audioDeviceId) void startMusicSource(opts.audioDeviceId);
+  else if (picked === "device" && opts.audioDeviceId) {
+    const live = s.music ? { src: s.musicSrc, owner: (s.musicOwned ? "screen" : "own") as Owner } : null; // the live one, not the saved choice
+    if (onShareStart(live, opts.audioDeviceId) === "startOwned") void startMusicSource(opts.audioDeviceId, true);
+  }
   reattach("vid_selfshare");
   for (const h of hooks.onShareChanged) h(s);
   // A06.3 (12.1.16): sound asked for and none given (the browser's "Share audio" unticked) is said, not silently skipped
-  setStatus(shareStartStatus(opts.audio, !!at));
+  setStatus(shareStartStatus(picked === "none" ? "none" : opts.audio, !!at));
+}
+
+/** 12.3.1: the call a pending share was pressed in is no longer the one here (left; maybe another joined). */
+function callChangedUnder(s: Sess): boolean {
+  return sess() !== s || !live(s);
+}
+
+/** rel-0325 (astra HIGH 2, reproduced in a real browser on 12.3.0 and 12.3.2): the share popover's Stop, pressed while a
+ *  screen share is still starting (none live yet), also ends that start. Before, with sound shared on its own going out,
+ *  that Stop ended only the sound and the screen went out seconds later. The start's picker tracks stop here at once (so
+ *  nothing of it goes out even if its publish completes) and the start stands down at its next check (superseded).
+ *  True = a start was ended. */
+export function cancelShareStart(): boolean {
+  if (!pendingShareAudio) return false;
+  shareOp++;
+  pendingShareDrop?.drop();
+  pendingShareDrop = null;
+  return true;
 }
 
 export async function stopScreen(quiet = false): Promise<void> {
@@ -1993,21 +2195,37 @@ export async function stopScreen(quiet = false): Promise<void> {
 async function takeDownScreen(s: Sess, quiet: boolean): Promise<void> {
   const t = s.screen;
   s.screen = null;
+  const op = shareOp; // a share started while this stop waits on the call owns the state and the words from then on
+  // 12.3.1 (testvectors/share-sound): the share's own sound ends FIRST, silenced here before any wait on the call; the
+  // person's own sound keeps going and is announced in words (with a one-press Stop sound)
+  const ownedAudio = s.screenAudio;
+  s.screenAudio = null;
+  ownedAudio?.stop();
+  for (const m of ownedInFlight) m.stop(); // a device sound for this share still publishing is silenced too
+  ownedInFlight.clear();
+  const end = onScreenEnd(s.music ? (s.musicOwned || s.music.mediaStreamTrack === ownedAudio ? "screen" : "own") : null);
+  // an owned start still in flight (this share's sound) stands down; a start of the person's own sound does not
+  if (ownedOp === musicOp) musicOp++;
+  // The sound's removal goes out first (silenced in unpublishMusic before its bounded wait), then the video's, at once:
+  // the video no longer waits for the call to confirm the sound (up to 3 s, during which the others still saw the screen)
+  let soundGone: Promise<boolean> = Promise.resolve(true);
+  if (end === "stop") {
+    patch({ musicPlaying: false, musicOwned: false }); // shown off now (the sound is silenced in unpublishMusic first)
+    soundGone = unpublishMusic(s);
+  }
+  let videoGone: Promise<void> = Promise.resolve();
   if (t) {
     const el = attached.get("vid_selfshare");
     if (el) t.detach(el);
-    await s.room.localParticipant.unpublishTrack(t, true).catch(() => undefined);
-    t.stop();
+    videoGone = s.room.localParticipant.unpublishTrack(t, true).then(() => undefined, () => undefined).finally(() => t.stop());
   }
-  if (s.screenAudio) {
-    const at = s.screenAudio;
-    s.screenAudio = null;
-    if (s.music && s.music.mediaStreamTrack === at) await stopMusic(true);
-    at.stop();
-  }
+  // the share is over from here on: said now, before any wait (a share started during the wait shows as on)
   patch({ sharing: false });
-  for (const h of hooks.onShareChanged) h(s);
-  if (!quiet) setStatus("In call");
+  if (end === "keepAndSay") setStatus(fillSound(SHARE_SOUND_WORDS.stillShared, getCall().musicSourceName || SHARE_AUDIO_WORDS.tabAudio));
+  const [confirmed] = await Promise.all([soundGone, videoGone]);
+  for (const h of hooks.onShareChanged) h(s); // (each hook reads the share as it is now)
+  // no share state after the wait, and these words only while no newer share has started
+  if (end !== "keepAndSay" && !quiet && confirmed && op === shareOp) setStatus("In call");
 }
 
 function applyShareQualityPref(w: number, h: number, fps: number, kbps: number, live = true) {
@@ -2099,6 +2317,15 @@ async function reapplyShareNow(codecChanged: boolean, s: Sess): Promise<void> {
 
 /** Bumped by every music / audio-share start AND by stopMusic (Astra 5). */
 let musicOp = 0;
+/** 12.3.1 (shareSound.ts): the operation of the latest start of a screen share's OWN sound: a share's end supersedes it
+ *  (and only it: a start of the person's own sound goes on). */
+let ownedOp = -1;
+/** 12.3.1: a screen share's own sound tracks still on their way into the call (queued or publishing): a share's end
+ *  stops them at once, before their publish settles (it then fails or finds itself stale and cleans up). */
+const ownedInFlight = new Set<MediaStreamTrack>();
+/** 12.3.1: EVERY sound track still on its way into the call (owned or the person's own): the sound's Stop silences them at
+ *  once, as a share's end silences its own (the desktop: a stop voids a start before its capture opens). */
+const musicInFlight = new Set<MediaStreamTrack>();
 let musicChain: Promise<unknown> = Promise.resolve();
 
 /**
@@ -2106,15 +2333,17 @@ let musicChain: Promise<unknown> = Promise.resolve();
  * session + music operation that started it: a start that was superseded (stop, a newer start, a
  * hang-up) while it published unpublishes and stops its own track — no second publication survives.
  */
-function publishMusicTrack(mst: MediaStreamTrack, why: string, onStop: (() => void) | undefined, owner: Sess | null, op: number): Promise<void> {
+function publishMusicTrack(mst: MediaStreamTrack, why: string, onStop: (() => void) | undefined, owner: Sess | null, op: number, owned = false, src = ""): Promise<void> {
   if (captureBarred()) {
     mst.stop();
     onStop?.();
     return Promise.reject(new Error(WATCH_HINT));
   }
+  if (owned) ownedInFlight.add(mst);
+  musicInFlight.add(mst);
   const run = async () => {
     const s = sess();
-    const stale = () => !s || owner !== s || !live(s) || op !== musicOp;
+    const stale = () => !s || owner !== s || !live(s) || op !== musicOp || mst.readyState === "ended";
     const drop = () => {
       mst.stop();
       onStop?.();
@@ -2141,40 +2370,63 @@ function publishMusicTrack(mst: MediaStreamTrack, why: string, onStop: (() => vo
       throw e;
     }
     if (stale()) {
+      drop(); // silenced first, then taken out of the call
       await s.room.localParticipant.unpublishTrack(t, false).catch(() => undefined);
-      drop();
+      if (op === musicOp) patch({ musicPlaying: false });
       return;
     }
     s.music = t;
     s.musicStop = onStop ?? null;
-    patch({ musicPlaying: true });
-    log.info(`music slot: ${why}`);
+    s.musicOwned = owned;
+    s.musicSrc = src;
+    patch({ musicPlaying: true, musicOwned: owned });
+    log.info(`music slot: ${why}${owned ? " (goes with the screen share)" : ""}`);
   };
-  const p = musicChain.then(run, run);
+  const p = musicChain.then(run, run).finally(() => {
+    ownedInFlight.delete(mst);
+    musicInFlight.delete(mst);
+  });
   musicChain = p.catch(() => undefined);
   return p;
 }
 
-/** Take whatever is in the music slot down (no operation bump — publishMusicTrack's own replace). */
-async function unpublishMusic(s: Sess): Promise<void> {
+/** Take whatever is in the music slot down (no operation bump — publishMusicTrack's own replace). 12.3.1 (fail closed,
+ *  testvectors/share-sound): the sound is silenced HERE first (its local track stopped), then the call's removal is
+ *  awaited for a bounded time; no answer in time = the notConfirmed words. True = the call confirmed it. */
+async function unpublishMusic(s: Sess): Promise<boolean> {
   const t = s.music;
   const stop = s.musicStop;
   s.music = null;
   s.musicStop = null;
-  if (t) await s.room.localParticipant.unpublishTrack(t, false).catch(() => undefined);
+  s.musicOwned = false;
+  s.musicSrc = "";
+  if (t) {
+    try { t.mediaStreamTrack.stop(); } catch { /* already ended */ }
+  }
   stop?.();
+  if (!t) return true;
+  const ok = await boundedConfirm(s.room.localParticipant.unpublishTrack(t, false));
+  if (!ok) {
+    log.warn("music slot: the call did not confirm the sound's removal in time");
+    setStatus(SHARE_SOUND_WORDS.notConfirmed);
+  }
+  return ok;
 }
 
 export async function stopMusic(quiet = false): Promise<void> {
-  musicOp++; // a start still in flight stands down
+  const my = ++musicOp; // a start still in flight stands down
+  for (const m of musicInFlight) m.stop(); // 12.3.1: ... silenced at once, before its publish settles
+  musicInFlight.clear();
+  ownedInFlight.clear();
   const s = sess();
   if (!s) {
-    patch({ musicPlaying: false });
+    patch({ musicPlaying: false, musicOwned: false });
     return;
   }
-  await unpublishMusic(s);
-  patch({ musicPlaying: false });
-  if (!quiet && getCall().inCall) setStatus("In call");
+  // shown off now, before the bounded wait; nothing written after it (a newer start may own the state by then)
+  patch({ musicPlaying: false, musicOwned: false });
+  const ok = await unpublishMusic(s);
+  if (ok && !quiet && my === musicOp && getCall().inCall) setStatus("In call");
 }
 
 /** Music from a file or a (CORS-enabled) URL through WebAudio → the "music" slot. */
@@ -2213,7 +2465,7 @@ export async function startMusic(src: File | string): Promise<void> {
       node.disconnect();
       if (typeof src !== "string") URL.revokeObjectURL(url);
     };
-    await publishMusicTrack(mst, "music", cleanup, owner, op);
+    await publishMusicTrack(mst, "music", cleanup, owner, op, false, "music");
     if (audio.contextGen() !== gen && sess()?.music?.mediaStreamTrack === mst) {
       void stopMusic(true);
       setStatus("Your music stopped when the call's sound restarted — start it again");
@@ -2250,7 +2502,7 @@ export async function refreshAudioSources(): Promise<void> {
 }
 
 /** Share audio: tab/system capture (getDisplayMedia audio) or an audio input device (music slot). */
-export async function startMusicSource(id: string): Promise<void> {
+export async function startMusicSource(id: string, owned = false): Promise<void> {
   setPref("music-source", id);
   const known = getCall().audioSources.find((d) => d.id === id);
   patch({ musicSourceName: id === "tab" ? TAB_SOURCE.name : known?.name ?? id });
@@ -2270,6 +2522,7 @@ export async function startMusicSource(id: string): Promise<void> {
   setStatus("Sharing audio…");
   const owner = sess();
   const op = ++musicOp;
+  if (owned) ownedOp = op;
   // Layer 2: the captured source is the lease's from the moment it exists, through its publish (a Watch press stops it)
   const lease = leases.take("share-audio", owner);
   if (!lease) {
@@ -2298,7 +2551,7 @@ export async function startMusicSource(id: string): Promise<void> {
       at = stream.getAudioTracks()[0];
       if (!at) throw new Error("that audio source gave no sound track");
     }
-    await publishMusicTrack(at, "share audio", () => at!.stop(), owner, op);
+    await publishMusicTrack(at, "share audio", () => at!.stop(), owner, op, owned && !!owner?.screen, id);
     if (!lease.commit()) {
       await stopMusic(true); // a Watch press while it published: it stopped, and it doesn't stay in the slot
       throw new Revoked();
@@ -3294,6 +3547,8 @@ async function doJoin(roomId: string, gen: number, restore: boolean | null, watc
       screenAudio: null,
       music: null,
       musicStop: null,
+      musicOwned: false,
+      musicSrc: "",
       sound: null,
       soundStop: null,
       timers: [],
@@ -3782,19 +4037,61 @@ function noteSfuLeave(s: Sess, identity: string): void {
 function watchCallRoom(s: Sess): void {
   const c = peekClient();
   if (!c) return;
+  // review r1: only people IN the call rebuild the tiles (loading a big room's members emits one event per member), and a
+  // burst of them is one rebuild after the SDK applied it
+  const inCall = (uid: string | undefined) =>
+    !!uid && (uid === c.getUserId() || [...s.room.remoteParticipants.values()].some((p) => mxidOf(p.identity) === uid));
+  let rebuildQueued = false;
+  const queueRebuild = () => {
+    if (rebuildQueued) return;
+    rebuildQueued = true;
+    window.setTimeout(() => {
+      rebuildQueued = false;
+      if (sess() === s) rebuildTiles();
+    }, 0);
+  };
   const onState = (ev: MatrixEvent) => {
     if (sess() !== s || ev.getRoomId() !== s.roomId) return;
     const t = ev.getType();
     if (t === MEMBER_TYPE || t === "m.room.member") planStep(s);
-    if (t === MEMBER_TYPE) rebuildTiles(); // a companion's main came or went (fold / unfold)
+    // MEMBER_TYPE: a companion's main came or went (fold / unfold). m.room.member (tile-avatars): someone's picture or
+    // name changed (a global profile change arrives as a new member event in every room) → the tiles follow at once
+    if (t === MEMBER_TYPE || (t === "m.room.member" && inCall(ev.getStateKey()))) queueRebuild();
+  };
+  // lazily loaded members arriving (RoomState "members" / a new member object, no "events" emit): the tiles of people
+  // whose member event wasn't known yet get their real picture and name
+  const onMembers = (_e: MatrixEvent, st: { roomId?: string }, m?: { userId?: string }) => {
+    if (sess() === s && st?.roomId === s.roomId && inCall(m?.userId)) queueRebuild();
+  };
+  const onMemberName = (ev: MatrixEvent, m?: { userId?: string }) => {
+    if (sess() === s && ev.getRoomId() === s.roomId && inCall(m?.userId ?? ev.getStateKey())) queueRebuild();
   };
   const onDevices = () => sess() === s && planStep(s);
   c.on(RoomStateEvent.Events, onState);
+  c.on(RoomStateEvent.Members, onMembers);
+  c.on(RoomStateEvent.NewMember, onMembers);
+  c.on(RoomMemberEvent.Name, onMemberName);
   c.on(CryptoEvent.DevicesUpdated, onDevices);
+  let loadTimer = 0;
   s.cleanups.push(() => {
     c.off(RoomStateEvent.Events, onState);
+    c.off(RoomStateEvent.Members, onMembers);
+    c.off(RoomStateEvent.NewMember, onMembers);
+    c.off(RoomMemberEvent.Name, onMemberName);
     c.off(CryptoEvent.DevicesUpdated, onDevices);
+    window.clearTimeout(loadTimer);
   });
+  // the call's people may not all be loaded (lazy members): load them so no tile keeps initials for good; a failed load
+  // is tried again after the persona delay while the call lasts (review r1: it was swallowed)
+  const loadMembers = (attempt: number) => {
+    const room = c.getRoom(s.roomId);
+    if (!room?.loadMembersIfNeeded || sess() !== s) return;
+    room.loadMembersIfNeeded().then(queueRebuild, () => {
+      if (sess() !== s) return;
+      loadTimer = window.setTimeout(() => loadMembers(attempt + 1), retryDelaySeconds("transient", attempt) * 1000);
+    });
+  };
+  loadMembers(1);
 }
 
 // ---- M1: the call host sheet (DESIGN §2.4) --------------------------------------------------------------------------
@@ -4111,6 +4408,7 @@ async function closeSession(s: Sess, why: string): Promise<void> {
 function clearCallView() {
   detachAll();
   releaseAvatars();
+  releaseProfileRetry();
   hiddenTiles.clear();
   tileSizes.clear();
   tileQuality.clear();

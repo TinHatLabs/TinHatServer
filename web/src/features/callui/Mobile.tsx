@@ -13,7 +13,7 @@ import { CallButton } from "./CallButton";
 import { Tile } from "./Tile";
 import { CallOptionsPopover, StreamPopover, HealthPopup, GamePopup } from "./popovers";
 import { VolMenuHost, DevicesMenu, HiddenMenu } from "./menus";
-import { useSlotItems } from "./CallBar";
+import { SoundPill, useSlotItems } from "./CallBar";
 import { MIN_SCALE_MOUSE } from "./barfit";
 import { ResumeBanner } from "./ResumePill";
 import { SameRoomAsk } from "./SameRoomAsk";
@@ -26,6 +26,8 @@ import { nativeShareOn } from "@/features/native";
 import { useFsGhost, usePinCarry } from "./carry";
 import { CHROME_IDLE_MS, OPEN_POPUP_SELECTOR, callMenuOpen, chromeAutoHides, isLandscape, phoneCellMaxHeight, phoneOverlay, pillClamp, type Pt, type View } from "./phone";
 import s from "./Mobile.module.css";
+import { pillShown, screenTipSaysSoundKeepsGoing, SHARE_SOUND_WORDS } from "@/features/calls/shareSound";
+import { SHARE_AUDIO_WORDS } from "@/features/calls/shareAudio";
 
 export function MobileCallStage({ roomId }: { roomId: string }) {
   const min = useCallUi((x) => x.mobileMin);
@@ -311,6 +313,10 @@ function MobileBar({ roomId, hide }: { roomId: string; hide: boolean }) {
   const cameraName = useC("cameraName");
   const deafened = useC("deafened");
   const sharing = useC("sharing");
+  const musicPlaying = useC("musicPlaying");
+  const musicOwned = useC("musicOwned");
+  const musicSourceName = useC("musicSourceName");
+  const inCall = useC("inCall");
   const hangingUp = useC("hangingUp");
   const optsFace = useCallUi((x) => x.optsFace);
   const items = useSlotItems("controls");
@@ -342,7 +348,7 @@ function MobileBar({ roomId, hide }: { roomId: string; hide: boolean }) {
     ),
     "call.camera.toggle": <CallButton icon="camera-video-symbolic" tip={cameraOn ? "Turn camera off" : "Turn camera on"} active={cameraOn} slash={!cameraOn} onClick={() => act("toggleCamera")()} />,
     "call.camera.flip": <CallButton icon="view-refresh-symbolic" tip="Flip camera" live={cameraOn || cameras.length > 1} onClick={flip} />,
-    "call.screenShare.toggle": canShare ? <CallButton icon="video-display-brightness-symbolic" tip={sharing ? "Stop sharing" : "Share your screen…"} active={sharing} onClick={() => (sharing ? act("stopScreen")() : nativeShareOn() ? act("shareScreen")() : ui().set({ streamPop: true }))} /> : null,
+    "call.screenShare.toggle": canShare ? <CallButton icon="video-display-brightness-symbolic" tip={sharing ? (screenTipSaysSoundKeepsGoing(sharing, musicPlaying ? (musicOwned ? "screen" : "own") : null) ? SHARE_SOUND_WORDS.screenTipKeepsGoing : "Stop sharing") : "Share your screen…"} active={sharing} onClick={() => (sharing ? act("stopScreen")() : nativeShareOn() ? act("shareScreen")() : ui().set({ streamPop: true }))} /> : null,
     "call.deafen.toggle": <CallButton icon={deafened ? "audio-volume-muted-symbolic" : "audio-volume-high-symbolic"} tip={deafened ? "Undeafen" : "Deafen"} danger={deafened} onClick={() => act("applyDeafen")(!deafened)} />,
     "soundboard.open": sb ? <sb.component roomId={roomId} /> : <CallButton icon="emblem-music-symbolic" tip="Soundboard" onClick={() => toast("The soundboard arrives with the media feature")} />,
     "watchParty.open": wp ? <wp.component roomId={roomId} /> : <CallButton icon="video-television-symbolic" tip="Media Party" onClick={() => toast("The Media Party arrives with the media feature")} />,
@@ -359,6 +365,9 @@ function MobileBar({ roomId, hide }: { roomId: string; hide: boolean }) {
     return () => ro.disconnect();
   }, []);
   return (
+    <>
+    {/* 12.3.1 (testvectors/share-sound): sound going out without a screen share is shown by name with a one-press Stop */}
+    {inCall && pillShown(musicPlaying, sharing) && <div className={s.soundPillLine}><SoundPill label={musicSourceName || SHARE_AUDIO_WORDS.tabAudio} /></div>}
     <div ref={barRef} className={`${s.bar} ${hide ? s.hideDown : ""}`} data-testid="mobile-bar">
       <EditableRow row={row} title="Call controls">
         {shownItems(row).map(({ item: it, i }) => {
@@ -376,6 +385,7 @@ function MobileBar({ roomId, hide }: { roomId: string; hide: boolean }) {
         })}
       </EditableRow>
     </div>
+    </>
   );
 }
 
